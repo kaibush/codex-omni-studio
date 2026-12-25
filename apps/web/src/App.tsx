@@ -254,7 +254,10 @@ export function App() {
         compiled?: { clientMjs?: string; errors: string[] };
         error?: string;
       };
-      if (data.workspace) setActiveWs(data.workspace);
+      if (data.workspace) {
+        setActiveWs(data.workspace);
+        setManifestDraft(JSON.stringify(data.workspace.manifest, null, 2));
+      }
       if (data.compiled?.clientMjs) setCompiledMjs(data.compiled.clientMjs);
       setCompileErrors(data.compiled?.errors ?? (data.error ? [data.error] : []));
       if (data.ok) showToast("✓ 已保存并通过 esbuild 毫秒级编译");
@@ -274,6 +277,7 @@ export function App() {
           manifest: parsedManifest,
           clientTsx: activeWs.clientTsx,
           serverTs: activeWs.serverTs,
+          shaderGlsl: activeWs.shaderGlsl,
           styleCss: activeWs.styleCss
         })
       });

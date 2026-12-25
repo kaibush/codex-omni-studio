@@ -3,7 +3,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
-import { validateOmniPluginManifest } from "@codex-omni/plugin-sdk";
+import {
+  validateOmniPluginManifest,
+  type OmniPluginManifest
+} from "@codex-omni/plugin-sdk";
 import { buildOmniPackage, type OmniPackageFileEntry } from "@omni-studio/packager";
 import Fastify, { type FastifyInstance } from "fastify";
 import { compilePluginSources } from "./compiler.js";
@@ -50,11 +53,57 @@ export async function createStudioServer(
     }
   );
 
+  function requireWriteAuth(req: { headers: Record<string, string | string[] | undefined> }, reply: { code(c: number): { send(b: unknown): unknown } }): boolean {
+    if (!publishToken) return true;
+    const authHeader = req.headers.authorization ?? "";
+    if (authHeader !== `Bearer ${publishToken}`) {
+      reply.code(401).send({ error: "Valid publish token required (Authorization: Bearer <token>)" });
+      return false;
+    }
+    return true;
+  }
+
+  function assertSafeDevHostUrl(rawUrl: string): string {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("Only http:// or https:// host URLs are allowed");
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (host === "169.254.169.254" || host === "metadata.google.internal" || host.startsWith("fe80:")) {
+      throw new Error("Blocked metadata/link-local host address");
+    }
+    return parsed.toString().replace(/\/$/, "");
+  }
+
+  function mergeShaderIntoManifest(
+    manifest: OmniPluginManifest,
+    shaderGlsl?: string
+  ): OmniPluginManifest {
+    const trimmed = shaderGlsl?.trim();
+    if (!trimmed) return manifest;
+    const next = structuredClone(manifest);
+    if (next.contributes.shaders.length > 0 && next.contributes.shaders[0]) {
+      next.contributes.shaders[0].fragmentShader = trimmed;
+    } else {
+      next.contributes.shaders.push({
+        id: `plugin-shader-${next.id.replace(/[^a-z0-9-]/g, "-")}`.slice(0, 44),
+        name: `${next.name} 着色器`,
+        category: "scifi",
+        swatch: ["#0ea5e9", "#2dd4bf"],
+        is3D: true,
+        includeCommon: true,
+        fragmentShader: trimmed
+      });
+    }
+    return next;
+  }
+
   // --- Health & Service Metadata ---
   app.get("/api/health", async () => ({
     ok: true,
     service: "codex-omni-studio",
     sdkVersion: "0.3.0",
+    writeProtected: Boolean(publishToken),
     packagesCount: store.listMarketplacePackages().length,
     workspacesCount: store.listWorkspaces().length
   }));
@@ -96,12 +145,7 @@ export async function createStudioServer(
   });
 
   app.delete("/api/registry/packages/:id", async (req, reply) => {
-    if (publishToken) {
-      const authHeader = req.headers.authorization ?? "";
-      if (authHeader !== `Bearer ${publishToken}`) {
-        return reply.code(401).send({ error: "Valid publish token required" });
-      }
-    }
+    if (!requireWriteAuth(req, reply)) return;
     const { id } = req.params as { id: string };
     const deleted = store.deletePackage(id);
     if (!deleted) return reply.code(404).send({ error: `Package "${id}" not found` });
@@ -126,12 +170,7 @@ export async function createStudioServer(
   });
 
   app.post("/api/registry/publish", async (req, reply) => {
-    if (publishToken) {
-      const authHeader = req.headers.authorization ?? "";
-      if (authHeader !== `Bearer ${publishToken}`) {
-        return reply.code(401).send({ error: "Valid publish token required" });
-      }
-    }
+    if (!requireWriteAuth(req, reply)) return;
     try {
       if (Buffer.isBuffer(req.body)) {
         const published = store.publishArchive(req.body);
@@ -141,10 +180,12 @@ export async function createStudioServer(
         manifest?: unknown;
         clientTsx?: string;
         serverTs?: string;
+        shaderGlsl?: string;
         styleCss?: string;
       };
       const check = validateOmniPluginManifest(body.manifest);
       if (!check.ok) return reply.code(400).send({ error: check.error });
+      const finalManifest = mergeShaderIntoManifest(check.manifest, body.shaderGlsl);
       const compiled = await compilePluginSources({
         clientTsx: body.clientTsx,
         serverTs: body.serverTs
@@ -157,9 +198,10 @@ export async function createStudioServer(
       if (compiled.clientMjs) files["dist/client.mjs"] = { encoding: "utf8", content: compiled.clientMjs };
       if (body.serverTs) files["src/server.ts"] = { encoding: "utf8", content: body.serverTs };
       if (compiled.serverMjs) files["dist/server.mjs"] = { encoding: "utf8", content: compiled.serverMjs };
+      if (body.shaderGlsl?.trim()) files["shaders/main.glsl"] = { encoding: "utf8", content: body.shaderGlsl };
       if (body.styleCss) files["dist/client.css"] = { encoding: "utf8", content: body.styleCss };
 
-      const { archiveBuffer } = buildOmniPackage({ manifest: check.manifest, files });
+      const { archiveBuffer } = buildOmniPackage({ manifest: finalManifest, files });
       const published = store.publishArchive(archiveBuffer);
       return { ok: true, package: published };
     } catch (err) {
@@ -173,6 +215,7 @@ export async function createStudioServer(
   }));
 
   app.post("/api/workspaces", async (req, reply) => {
+    if (!requireWriteAuth(req, reply)) return;
     const body = (req.body ?? {}) as {
       template?: string;
       id?: string;
@@ -221,6 +264,7 @@ export async function createStudioServer(
   });
 
   app.delete("/api/workspaces/:id", async (req, reply) => {
+    if (!requireWriteAuth(req, reply)) return;
     const { id } = req.params as { id: string };
     const deleted = store.deleteWorkspace(id);
     if (!deleted) return reply.code(404).send({ error: "Workspace not found" });
@@ -228,6 +272,7 @@ export async function createStudioServer(
   });
 
   app.post("/api/workspaces/fork", async (req, reply) => {
+    if (!requireWriteAuth(req, reply)) return;
     const body = req.body as { sourcePackageId: string; newId: string; newName: string; author?: string };
     const bundle = store.readUnpackedBundle(body.sourcePackageId);
     if (!bundle) return reply.code(404).send({ error: "Source package not found" });
@@ -255,6 +300,7 @@ export async function createStudioServer(
   });
 
   app.put("/api/workspaces/:id", async (req, reply) => {
+    if (!requireWriteAuth(req, reply)) return;
     const { id } = req.params as { id: string };
     const body = req.body as {
       manifest: unknown;
@@ -265,6 +311,7 @@ export async function createStudioServer(
     };
     const check = validateOmniPluginManifest(body.manifest);
     if (!check.ok) return reply.code(400).send({ error: check.error });
+    const finalManifest = mergeShaderIntoManifest(check.manifest, body.shaderGlsl);
 
     const compiled = await compilePluginSources({
       clientTsx: body.clientTsx,
@@ -273,8 +320,8 @@ export async function createStudioServer(
 
     const saved = store.saveWorkspace({
       id,
-      name: check.manifest.name,
-      manifest: check.manifest,
+      name: finalManifest.name,
+      manifest: finalManifest,
       clientTsx: body.clientTsx ?? "",
       serverTs: body.serverTs ?? "",
       shaderGlsl: body.shaderGlsl ?? "",
@@ -294,10 +341,18 @@ export async function createStudioServer(
   });
 
   app.post("/api/workspaces/:id/dev-push", async (req, reply) => {
+    if (!requireWriteAuth(req, reply)) return;
     const { id } = req.params as { id: string };
     const body = req.body as { hostUrl: string; devToken?: string };
     const ws = store.getWorkspace(id);
     if (!ws) return reply.code(404).send({ error: "Workspace not found" });
+
+    let safeHostUrl: string;
+    try {
+      safeHostUrl = assertSafeDevHostUrl(body.hostUrl);
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : "Invalid host URL" });
+    }
 
     const compiled = await compilePluginSources({
       clientTsx: ws.clientTsx,
@@ -305,16 +360,18 @@ export async function createStudioServer(
     });
     if (!compiled.ok) return reply.code(400).send({ error: compiled.errors.join("\n") });
 
+    const finalManifest = mergeShaderIntoManifest(ws.manifest, ws.shaderGlsl);
     const files: Record<string, OmniPackageFileEntry> = {
       "src/client.tsx": { encoding: "utf8", content: ws.clientTsx }
     };
     if (compiled.clientMjs) files["dist/client.mjs"] = { encoding: "utf8", content: compiled.clientMjs };
     if (ws.serverTs) files["src/server.ts"] = { encoding: "utf8", content: ws.serverTs };
     if (compiled.serverMjs) files["dist/server.mjs"] = { encoding: "utf8", content: compiled.serverMjs };
+    if (ws.shaderGlsl.trim()) files["shaders/main.glsl"] = { encoding: "utf8", content: ws.shaderGlsl };
     if (ws.styleCss) files["dist/client.css"] = { encoding: "utf8", content: ws.styleCss };
 
-    const { archiveBuffer, bundle } = buildOmniPackage({ manifest: ws.manifest, files });
-    const targetUrl = `${body.hostUrl.replace(/\/$/, "")}/api/plugins/_dev/hot-push`;
+    const { archiveBuffer, bundle } = buildOmniPackage({ manifest: finalManifest, files });
+    const targetUrl = `${safeHostUrl}/api/plugins/_dev/hot-push`;
     const upstream = await fetch(targetUrl, {
       method: "PUT",
       headers: {

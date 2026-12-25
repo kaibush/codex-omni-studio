@@ -25,6 +25,164 @@ import {
 import React, { useEffect, useRef, useState } from "react";
 import { loadCompiledClientPluginModule } from "./runtime-loader";
 
+const STUDIO_GLSL_COMMON = `
+precision highp float;
+varying vec2 v_uv;
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform float u_dark;
+uniform float u_energy;
+uniform vec2 u_pointer;
+
+mat2 rot2(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float vnoise2(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
+    mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+float fbm2(vec2 p) {
+  float s = 0.0, a = 0.5;
+  mat2 m = mat2(0.80, 0.60, -0.60, 0.80);
+  for (int i = 0; i < 4; i++) { s += a * vnoise2(p); p = m * p * 2.04 + vec2(1.7, 9.2); a *= 0.5; }
+  return s;
+}
+float ign(vec2 fc) {
+  return fract(52.9829189 * fract(dot(fc, vec2(0.06711056, 0.00583715))));
+}
+vec2 aspectUv(vec2 uv) {
+  vec2 p = uv - 0.5;
+  p.x *= u_resolution.x / max(1.0, u_resolution.y);
+  return p;
+}
+vec3 acesFilm(vec3 x) {
+  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+`;
+
+const STUDIO_VERT_SRC = `
+attribute vec2 a_pos;
+varying vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
+
+function ShaderPreviewLayer({
+  glslSource,
+  isDark,
+  onCompileError
+}: {
+  glslSource: string;
+  isDark: boolean;
+  onCompileError: (err: string | null) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !glslSource.trim()) {
+      onCompileError(null);
+      return;
+    }
+    const gl = canvas.getContext("webgl", {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false
+    });
+    if (!gl) return;
+
+    const raw = glslSource.trim();
+    const hasHeader =
+      /uniform\s+float\s+u_time\b/.test(raw) || /precision\s+(lowp|mediump|highp)\s+float/.test(raw);
+    const fragSrc = hasHeader ? raw : `${STUDIO_GLSL_COMMON}\n${raw}`;
+
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    if (!vs || !fs) return;
+    gl.shaderSource(vs, STUDIO_VERT_SRC);
+    gl.compileShader(vs);
+    gl.shaderSource(fs, fragSrc);
+    gl.compileShader(fs);
+    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(fs) || "GLSL compile error";
+      onCompileError(`GLSL 编译失败: ${log.trim()}`);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      return;
+    }
+    const prog = gl.createProgram();
+    if (!prog) return;
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      onCompileError(`GLSL 链接失败: ${gl.getProgramInfoLog(prog) ?? ""}`);
+      gl.deleteProgram(prog);
+      return;
+    }
+    onCompileError(null);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.useProgram(prog);
+    const aPos = gl.getAttribLocation(prog, "a_pos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    const uRes = gl.getUniformLocation(prog, "u_resolution");
+    const uTime = gl.getUniformLocation(prog, "u_time");
+    const uDark = gl.getUniformLocation(prog, "u_dark");
+    const uEnergy = gl.getUniformLocation(prog, "u_energy");
+    const uPtr = gl.getUniformLocation(prog, "u_pointer");
+
+    let disposed = false;
+    let rafId = 0;
+    const startMs = performance.now();
+    const render = (now = performance.now()) => {
+      if (disposed) return;
+      const w = Math.max(160, Math.min(480, Math.round((canvas.clientWidth || 360) * 0.7)));
+      const h = Math.max(120, Math.min(360, Math.round((canvas.clientHeight || 280) * 0.7)));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform2f(uRes, canvas.width, canvas.height);
+      gl.uniform1f(uTime, (now - startMs) * 0.001 + 4.0);
+      gl.uniform1f(uDark, isDark ? 1.0 : 0.0);
+      gl.uniform1f(uEnergy, 0.4);
+      gl.uniform2f(uPtr, 0.5, 0.5);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      rafId = window.requestAnimationFrame(render);
+    };
+    render();
+
+    return () => {
+      disposed = true;
+      window.cancelAnimationFrame(rafId);
+      gl.deleteBuffer(buf);
+      gl.deleteProgram(prog);
+    };
+  }, [glslSource, isDark, onCompileError]);
+
+  return <canvas ref={canvasRef} className="sim-shader-canvas" aria-hidden="true" />;
+}
+
 interface SimulatorProps {
   manifest: OmniPluginManifest;
   compiledClientMjs: string;
@@ -51,6 +209,7 @@ export function LiveKernelSimulator({
   const [customTheme, setCustomTheme] = useState<OmniThemeContribution | null>(null);
   const [tick, setTick] = useState(0);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const [shaderError, setShaderError] = useState<string | null>(null);
 
   const [projects] = useState<OmniProjectSummary[]>([
     { id: "proj-omni", name: "codex-omni", path: "/workspace/codex-omni", updatedAt: "刚刚" },
@@ -294,7 +453,7 @@ export function LiveKernelSimulator({
     };
   }, [kernel, manifest, compiledClientMjs, pluginEnabled, activeProjectId, activeSessionId, sessions, projects, isDark]);
 
-  // Inject plugin styleCss into a scoped <style> tag inside the simulator (cleaned up on unmount/change)
+  // Inject plugin styleCss cleanly scoped to the simulator host frame
   useEffect(() => {
     const container = hostFrameRef.current;
     const css = pluginEnabled ? (styleCss ?? "").trim() : "";
@@ -303,7 +462,18 @@ export function LiveKernelSimulator({
     const styleEl = document.createElement("style");
     styleEl.setAttribute("data-omni-sim-style", manifest.id);
     const scopeId = `sim-scope-${manifest.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-    styleEl.textContent = `@scope (.${scopeId}) {\n${css}\n}`;
+    // Prefix simple selectors for universal browser compatibility alongside @scope
+    const scopedCss = css.replace(
+      /(^|\})\s*([^{}@]+)\{/g,
+      (_, boundary: string, selectorList: string) => {
+        const prefixed = selectorList
+          .split(",")
+          .map((sel) => `.${scopeId} ${sel.trim()}`)
+          .join(", ");
+        return `${boundary}\n${prefixed} {`;
+      }
+    );
+    styleEl.textContent = scopedCss;
     container.appendChild(styleEl);
 
     return () => {
@@ -313,8 +483,9 @@ export function LiveKernelSimulator({
 
   void tick;
   const scopeClass = `sim-scope-${manifest.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-  const hasShaders =
-    (manifest.contributes.shaders?.length ?? 0) > 0 || Boolean(shaderGlsl?.trim());
+  const effectiveShaderGlsl =
+    (shaderGlsl ?? "").trim() || manifest.contributes.shaders?.[0]?.fragmentShader?.trim() || "";
+  const hasShaders = Boolean(effectiveShaderGlsl);
   const sidebarDesc = kernel.regions.resolveRegion("shell.sidebar");
   const composerDesc = kernel.regions.resolveRegion("shell.composer");
   const leftStatus = kernel.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:left");
@@ -410,9 +581,9 @@ export function LiveKernelSimulator({
         </div>
       </div>
 
-      {runtimeError ? (
+      {runtimeError || shaderError ? (
         <div className="sim-error-banner">
-          ⚠ 插件沙箱捕获异常（已触发 RegionFaultBoundary 自动回退内置组件）：{runtimeError}
+          ⚠ 插件沙箱捕获异常：{runtimeError ?? shaderError}
         </div>
       ) : null}
 
@@ -465,18 +636,14 @@ export function LiveKernelSimulator({
               </div>
             </header>
 
-            <div
-              className="sim-timeline"
-              style={
-                customTheme?.scene
-                  ? {
-                      background: isDark
-                        ? "radial-gradient(circle at 75% 28%, rgba(34,211,238,0.20), rgba(14,165,233,0.04) 58%, transparent)"
-                        : "radial-gradient(circle at 75% 28%, rgba(56,189,248,0.22), transparent 60%)"
-                    }
-                  : undefined
-              }
-            >
+            <div className="sim-timeline">
+              {pluginEnabled && effectiveShaderGlsl ? (
+                <ShaderPreviewLayer
+                  glslSource={effectiveShaderGlsl}
+                  isDark={isDark}
+                  onCompileError={setShaderError}
+                />
+              ) : null}
               <div className="sim-msg-user">
                 帮我验证当前插件对微内核区域的接管、包装与状态栏实时扩展效果
               </div>
