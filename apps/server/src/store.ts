@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type {
@@ -23,6 +23,14 @@ export interface StudioWorkspaceRecord {
   shaderGlsl: string;
   styleCss: string;
   updatedAt: string;
+}
+
+export interface MarketplaceVersionRecord {
+  packageId: string;
+  version: string;
+  sha256: string;
+  createdAt: string;
+  downloadUrl: string;
 }
 
 export class StudioDatabaseStore {
@@ -220,6 +228,41 @@ export class StudioDatabaseStore {
     return row ? this.rowToSummary(row) : null;
   }
 
+  listPackageVersions(id: string): MarketplaceVersionRecord[] {
+    const rows = this.db
+      .prepare(
+        `SELECT package_id, version, sha256, created_at
+         FROM marketplace_versions
+         WHERE package_id = ?
+         ORDER BY created_at DESC`
+      )
+      .all(id) as Array<Record<string, unknown>>;
+    return rows.map((row) => {
+      const packageId = String(row.package_id);
+      const version = String(row.version);
+      return {
+        packageId,
+        version,
+        sha256: String(row.sha256),
+        createdAt: String(row.created_at),
+        downloadUrl: `/api/registry/packages/${encodeURIComponent(packageId)}/${encodeURIComponent(version)}/download`
+      };
+    });
+  }
+
+  deletePackage(id: string): boolean {
+    const existing = this.getMarketplacePackage(id);
+    if (!existing) return false;
+    this.db.prepare("DELETE FROM marketplace_versions WHERE package_id = ?").run(id);
+    const result = this.db.prepare("DELETE FROM marketplace_packages WHERE id = ?").run(id);
+    const pkgFolder = id.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const folderAbs = path.join(this.registryBlobDir, pkgFolder);
+    if (existsSync(folderAbs)) {
+      rmSync(folderAbs, { recursive: true, force: true });
+    }
+    return Number(result.changes) > 0;
+  }
+
   readPackageArchive(id: string, version?: string, countDownload = false): Buffer | null {
     const verRow = version
       ? (this.db
@@ -308,6 +351,11 @@ export class StudioDatabaseStore {
         now
       );
     return this.getWorkspace(input.id)!;
+  }
+
+  deleteWorkspace(id: string): boolean {
+    const result = this.db.prepare("DELETE FROM studio_workspaces WHERE id = ?").run(id);
+    return Number(result.changes) > 0;
   }
 
   private rowToSummary(row: Record<string, unknown>): OmniMarketplacePackageSummary {

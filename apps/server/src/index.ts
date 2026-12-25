@@ -7,7 +7,15 @@ import { validateOmniPluginManifest } from "@codex-omni/plugin-sdk";
 import { buildOmniPackage, type OmniPackageFileEntry } from "@omni-studio/packager";
 import Fastify, { type FastifyInstance } from "fastify";
 import { compilePluginSources } from "./compiler.js";
+import { OFFICIAL_SEED_PLUGINS } from "./seeds.js";
 import { StudioDatabaseStore } from "./store.js";
+
+const WORKSPACE_TEMPLATE_MAP: Record<string, string> = {
+  "sidebar-override": "official.arc-spaces-sidebar",
+  "statusbar-fullstack": "official.pro-gpu-statusbar",
+  "workbench-tab": "official.sql-api-workbench",
+  "theme-3d-shader": "official.glacier-cyber-3d-suite"
+};
 
 export interface StudioServerOptions {
   dataDir?: string | undefined;
@@ -71,8 +79,33 @@ export async function createStudioServer(
       package: pkg,
       clientSource: bundle?.files["src/client.tsx"]?.content ?? "",
       serverSource: bundle?.files["src/server.ts"]?.content ?? "",
+      styleCss: bundle?.files["dist/client.css"]?.content ?? "",
       clientMjs: bundle?.files["dist/client.mjs"]?.content ?? ""
     };
+  });
+
+  app.get("/api/registry/packages/:id/versions", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const pkg = store.getMarketplacePackage(id);
+    if (!pkg) return reply.code(404).send({ error: `Package "${id}" not found` });
+    return {
+      packageId: id,
+      latestVersion: pkg.version,
+      versions: store.listPackageVersions(id)
+    };
+  });
+
+  app.delete("/api/registry/packages/:id", async (req, reply) => {
+    if (publishToken) {
+      const authHeader = req.headers.authorization ?? "";
+      if (authHeader !== `Bearer ${publishToken}`) {
+        return reply.code(401).send({ error: "Valid publish token required" });
+      }
+    }
+    const { id } = req.params as { id: string };
+    const deleted = store.deletePackage(id);
+    if (!deleted) return reply.code(404).send({ error: `Package "${id}" not found` });
+    return { ok: true, id };
   });
 
   app.get("/api/registry/packages/:id/:version/bundle", async (req, reply) => {
@@ -138,6 +171,61 @@ export async function createStudioServer(
   app.get("/api/workspaces", async () => ({
     workspaces: store.listWorkspaces()
   }));
+
+  app.post("/api/workspaces", async (req, reply) => {
+    const body = (req.body ?? {}) as {
+      template?: string;
+      id?: string;
+      name?: string;
+      author?: string;
+    };
+    const templateKind = body.template?.trim() || "sidebar-override";
+    const seedId = WORKSPACE_TEMPLATE_MAP[templateKind];
+    if (!seedId) {
+      return reply.code(400).send({
+        error: `Unsupported template "${templateKind}". Supported: ${Object.keys(WORKSPACE_TEMPLATE_MAP).join(", ")}`
+      });
+    }
+    const seed = OFFICIAL_SEED_PLUGINS.find((item) => item.manifest.id === seedId);
+    if (!seed) {
+      return reply.code(500).send({ error: `Template seed "${seedId}" missing` });
+    }
+
+    const suffix = `${Date.now().toString(36).slice(-4)}${Math.floor(10 + Math.random() * 89)}`;
+    const nextId = (body.id?.trim().toLowerCase() || `custom.${templateKind}-${suffix}`).replace(
+      /[^a-z0-9._-]/g,
+      "-"
+    );
+    const nextName = body.name?.trim() || `${seed.manifest.name} · 新工程`;
+    const nextManifest = {
+      ...structuredClone(seed.manifest),
+      id: nextId,
+      name: nextName,
+      author: body.author?.trim() || "Studio Creator",
+      version: "0.1.0"
+    };
+    const check = validateOmniPluginManifest(nextManifest);
+    if (!check.ok) return reply.code(400).send({ error: check.error });
+
+    const ws = store.saveWorkspace({
+      id: check.manifest.id,
+      name: check.manifest.name,
+      manifest: check.manifest,
+      clientTsx: seed.clientTsx,
+      serverTs: seed.serverTs ?? "",
+      shaderGlsl:
+        seed.shaderGlsl ?? check.manifest.contributes.shaders[0]?.fragmentShader ?? "",
+      styleCss: seed.styleCss ?? ""
+    });
+    return { ok: true, workspace: ws };
+  });
+
+  app.delete("/api/workspaces/:id", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const deleted = store.deleteWorkspace(id);
+    if (!deleted) return reply.code(404).send({ error: "Workspace not found" });
+    return { ok: true, id };
+  });
 
   app.post("/api/workspaces/fork", async (req, reply) => {
     const body = req.body as { sourcePackageId: string; newId: string; newName: string; author?: string };

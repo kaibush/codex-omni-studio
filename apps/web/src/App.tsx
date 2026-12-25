@@ -18,6 +18,27 @@ interface WorkspaceDto {
   updatedAt: string;
 }
 
+interface PackageVersionDto {
+  packageId: string;
+  version: string;
+  sha256: string;
+  createdAt: string;
+  downloadUrl: string;
+}
+
+const WORKSPACE_TEMPLATES = [
+  { id: "sidebar-override", label: "侧栏整块替换 (sidebar-override)" },
+  { id: "statusbar-fullstack", label: "全栈状态栏探针 (statusbar-fullstack)" },
+  { id: "workbench-tab", label: "右侧工作台 Tab (workbench-tab)" },
+  { id: "theme-3d-shader", label: "3D 着色器主题 (theme-3d-shader)" }
+];
+
+const toRelativeUrl = (url: string): string => {
+  if (!url) return "#";
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("./")) return url;
+  return url.startsWith("/") ? `.${url}` : `./${url}`;
+};
+
 const MARKET_CATEGORIES = [
   { id: "all", label: "全部插件" },
   { id: "layout-sidebar", label: "侧栏与壳层替换" },
@@ -54,12 +75,20 @@ export function App() {
   const [previewPkg, setPreviewPkg] = useState<{
     pkg: OmniMarketplacePackageSummary;
     clientMjs: string;
+    styleCss?: string | undefined;
+    shaderGlsl?: string | undefined;
+  } | null>(null);
+  const [versionsModal, setVersionsModal] = useState<{
+    pkg: OmniMarketplacePackageSummary;
+    versions: PackageVersionDto[];
+    loading: boolean;
   } | null>(null);
 
   // Studio IDE states
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
   const [activeWs, setActiveWs] = useState<WorkspaceDto | null>(null);
-  const [editorFile, setEditorFile] = useState<"client" | "server" | "manifest">("client");
+  const [editorFile, setEditorFile] = useState<"client" | "server" | "shader" | "style" | "manifest">("client");
+  const [newTemplateKind, setNewTemplateKind] = useState("sidebar-override");
   const [manifestDraft, setManifestDraft] = useState("");
   const [compiledMjs, setCompiledMjs] = useState("");
   const [compileErrors, setCompileErrors] = useState<string[]>([]);
@@ -76,13 +105,13 @@ export function App() {
     const params = new URLSearchParams();
     if (category !== "all") params.set("category", category);
     if (query.trim()) params.set("q", query.trim());
-    const res = await fetch(`/api/registry/packages?${params.toString()}`);
+    const res = await fetch(`./api/registry/packages?${params.toString()}`);
     const data = (await res.json()) as { packages: OmniMarketplacePackageSummary[] };
     setPackages(data.packages);
   }, [category, query]);
 
   const fetchWorkspaces = useCallback(async () => {
-    const res = await fetch("/api/workspaces");
+    const res = await fetch("./api/workspaces");
     const data = (await res.json()) as { workspaces: WorkspaceDto[] };
     setWorkspaces(data.workspaces);
     if (!activeWs && data.workspaces[0]) {
@@ -99,9 +128,63 @@ export function App() {
   }, [fetchWorkspaces]);
 
   const openMarketplaceLivePreview = async (pkg: OmniMarketplacePackageSummary) => {
-    const res = await fetch(`/api/registry/packages/${encodeURIComponent(pkg.id)}`);
-    const data = (await res.json()) as { clientMjs: string };
-    setPreviewPkg({ pkg, clientMjs: data.clientMjs });
+    const res = await fetch(`./api/registry/packages/${encodeURIComponent(pkg.id)}`);
+    const data = (await res.json()) as { clientMjs: string; styleCss?: string };
+    setPreviewPkg({
+      pkg,
+      clientMjs: data.clientMjs,
+      styleCss: data.styleCss,
+      shaderGlsl: pkg.manifest.contributes.shaders[0]?.fragmentShader ?? ""
+    });
+  };
+
+  const openVersionsModal = async (pkg: OmniMarketplacePackageSummary) => {
+    setVersionsModal({ pkg, versions: [], loading: true });
+    try {
+      const res = await fetch(`./api/registry/packages/${encodeURIComponent(pkg.id)}/versions`);
+      const data = (await res.json()) as { versions?: PackageVersionDto[] };
+      setVersionsModal({ pkg, versions: data.versions ?? [], loading: false });
+    } catch {
+      setVersionsModal({ pkg, versions: [], loading: false });
+      showToast("获取版本历史失败");
+    }
+  };
+
+  const handleCreateFromTemplate = async (template: string) => {
+    const res = await fetch("./api/workspaces", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ template })
+    });
+    const data = (await res.json()) as { ok: boolean; workspace?: WorkspaceDto; error?: string };
+    if (data.ok && data.workspace) {
+      await fetchWorkspaces();
+      selectWorkspace(data.workspace);
+      setEditorFile(template === "theme-3d-shader" ? "shader" : "client");
+      showToast(`✓ 已创建模板工程 ${data.workspace.name}`);
+    } else {
+      showToast(`创建失败: ${data.error ?? "未知错误"}`);
+    }
+  };
+
+  const handleDeleteWorkspace = async (ws: WorkspaceDto) => {
+    const res = await fetch(`./api/workspaces/${encodeURIComponent(ws.id)}`, {
+      method: "DELETE"
+    });
+    if (!res.ok) {
+      showToast(`删除失败: ${ws.id}`);
+      return;
+    }
+    const nextList = workspaces.filter((item) => item.id !== ws.id);
+    setWorkspaces(nextList);
+    if (activeWs?.id === ws.id) {
+      if (nextList[0]) {
+        selectWorkspace(nextList[0]);
+      } else {
+        setActiveWs(null);
+      }
+    }
+    showToast(`🗑 已删除本地工程 ${ws.id}`);
   };
 
   const selectWorkspace = (ws: WorkspaceDto) => {
@@ -111,7 +194,7 @@ export function App() {
   };
 
   const compileDraft = async (clientTsx: string, serverTs: string) => {
-    const res = await fetch("/api/compile", {
+    const res = await fetch("./api/compile", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ clientTsx, serverTs })
@@ -128,7 +211,7 @@ export function App() {
   const handleForkFromMarketplace = async (pkg: OmniMarketplacePackageSummary) => {
     const suffix = Math.floor(100 + Math.random() * 899);
     const newId = `custom.${pkg.id.split(".").pop() ?? "plugin"}-${suffix}`;
-    const res = await fetch("/api/workspaces/fork", {
+    const res = await fetch("./api/workspaces/fork", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -154,7 +237,7 @@ export function App() {
     if (!activeWs) return;
     try {
       const parsedManifest = JSON.parse(manifestDraft) as OmniPluginManifest;
-      const res = await fetch(`/api/workspaces/${encodeURIComponent(activeWs.id)}`, {
+      const res = await fetch(`./api/workspaces/${encodeURIComponent(activeWs.id)}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -184,7 +267,7 @@ export function App() {
     if (!activeWs) return;
     try {
       const parsedManifest = JSON.parse(manifestDraft) as OmniPluginManifest;
-      const res = await fetch("/api/registry/publish", {
+      const res = await fetch("./api/registry/publish", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -209,7 +292,7 @@ export function App() {
   const handleHotPushToHost = async () => {
     if (!activeWs) return;
     await handleSaveAndCompile();
-    const res = await fetch(`/api/workspaces/${encodeURIComponent(activeWs.id)}/dev-push`, {
+    const res = await fetch(`./api/workspaces/${encodeURIComponent(activeWs.id)}/dev-push`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ hostUrl, devToken })
@@ -312,7 +395,7 @@ export function App() {
                   >
                     Fork 到创作台二次开发
                   </button>
-                  <a href={previewPkg.pkg.downloadUrl} className="btn-primary">
+                  <a href={toRelativeUrl(previewPkg.pkg.downloadUrl)} className="btn-primary">
                     下载 .omni-pkg 分发包
                   </a>
                   <button
@@ -327,8 +410,55 @@ export function App() {
               <LiveKernelSimulator
                 manifest={previewPkg.pkg.manifest}
                 compiledClientMjs={previewPkg.clientMjs}
+                styleCss={previewPkg.styleCss}
+                shaderGlsl={previewPkg.shaderGlsl}
               />
             </section>
+          ) : null}
+
+          {versionsModal ? (
+            <div className="modal-backdrop" onClick={() => setVersionsModal(null)}>
+              <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+                <div className="drawer-head">
+                  <div>
+                    <strong>版本历史 · {versionsModal.pkg.name}</strong>
+                    <span className="muted">{versionsModal.pkg.id}</span>
+                  </div>
+                  <button type="button" className="btn-ghost" onClick={() => setVersionsModal(null)}>
+                    关闭 ✕
+                  </button>
+                </div>
+                {versionsModal.loading ? (
+                  <div className="muted" style={{ marginLeft: 0 }}>正在加载版本记录...</div>
+                ) : versionsModal.versions.length === 0 ? (
+                  <div className="muted" style={{ marginLeft: 0 }}>暂无历史版本</div>
+                ) : (
+                  <div className="version-list">
+                    {versionsModal.versions.map((ver) => (
+                      <div key={ver.version} className="version-row">
+                        <div>
+                          <div className="version-title">
+                            v{ver.version}
+                            {ver.version === versionsModal.pkg.version ? (
+                              <span className="drawer-tag" style={{ marginLeft: 8, marginRight: 0 }}>
+                                最新
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="version-meta">
+                            SHA256: <code>{ver.sha256.slice(0, 16)}…</code> ·{" "}
+                            {new Date(ver.createdAt).toLocaleString()}
+                          </div>
+                        </div>
+                        <a href={toRelativeUrl(ver.downloadUrl)} className="btn-secondary">
+                          下载
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           ) : null}
 
           <div className="market-grid">
@@ -371,12 +501,19 @@ export function App() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => void openVersionsModal(pkg)}
+                      className="btn-ghost"
+                    >
+                      版本
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => void handleForkFromMarketplace(pkg)}
                       className="btn-secondary"
                     >
                       二开
                     </button>
-                    <a href={pkg.downloadUrl} className="btn-primary">
+                    <a href={toRelativeUrl(pkg.downloadUrl)} className="btn-primary">
                       下载包
                     </a>
                   </div>
@@ -392,16 +529,49 @@ export function App() {
         <main className="ide-layout">
           <aside className="ide-sidebar">
             <div className="ide-sec-head">本地创作工程 ({workspaces.length})</div>
-            {workspaces.map((ws) => (
-              <button
-                key={ws.id}
-                type="button"
-                onClick={() => selectWorkspace(ws)}
-                className={`ws-item ${ws.id === activeWs.id ? "active" : ""}`}
+            <div className="template-creator">
+              <select
+                value={newTemplateKind}
+                onChange={(e) => setNewTemplateKind(e.target.value)}
+                className="template-select"
+                aria-label="选择新建模板类型"
               >
-                <div className="ws-name">{ws.name}</div>
-                <div className="ws-id">{ws.id}</div>
+                {WORKSPACE_TEMPLATES.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => void handleCreateFromTemplate(newTemplateKind)}
+                className="btn-preview template-create-btn"
+              >
+                + 新建模板工程
               </button>
+            </div>
+            {workspaces.map((ws) => (
+              <div
+                key={ws.id}
+                className={`ws-item-row ${ws.id === activeWs.id ? "active" : ""}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => selectWorkspace(ws)}
+                  className="ws-item-main"
+                >
+                  <div className="ws-name">{ws.name}</div>
+                  <div className="ws-id">{ws.id}</div>
+                </button>
+                <button
+                  type="button"
+                  title="删除该本地工程"
+                  onClick={() => void handleDeleteWorkspace(ws)}
+                  className="ws-del-btn"
+                >
+                  ✕
+                </button>
+              </div>
             ))}
 
             <div className="ide-sec-head" style={{ marginTop: 16 }}>
@@ -433,21 +603,35 @@ export function App() {
                   onClick={() => setEditorFile("client")}
                   className={`file-tab ${editorFile === "client" ? "active" : ""}`}
                 >
-                  src/client.tsx (前端 UI / 区域接管)
+                  src/client.tsx
                 </button>
                 <button
                   type="button"
                   onClick={() => setEditorFile("server")}
                   className={`file-tab ${editorFile === "server" ? "active" : ""}`}
                 >
-                  src/server.ts (后端 RPC / AI 工具)
+                  src/server.ts
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditorFile("shader")}
+                  className={`file-tab ${editorFile === "shader" ? "active" : ""}`}
+                >
+                  shader.glsl
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditorFile("style")}
+                  className={`file-tab ${editorFile === "style" ? "active" : ""}`}
+                >
+                  style.css
                 </button>
                 <button
                   type="button"
                   onClick={() => setEditorFile("manifest")}
                   className={`file-tab ${editorFile === "manifest" ? "active" : ""}`}
                 >
-                  manifest.json (Schema v3)
+                  manifest.json
                 </button>
               </div>
               <div className="ide-actions">
@@ -468,7 +652,11 @@ export function App() {
                   ? activeWs.clientTsx
                   : editorFile === "server"
                     ? activeWs.serverTs
-                    : manifestDraft
+                    : editorFile === "shader"
+                      ? activeWs.shaderGlsl
+                      : editorFile === "style"
+                        ? activeWs.styleCss
+                        : manifestDraft
               }
               onChange={(e) => {
                 const val = e.target.value;
@@ -478,6 +666,10 @@ export function App() {
                 } else if (editorFile === "server") {
                   setActiveWs({ ...activeWs, serverTs: val });
                   void compileDraft(activeWs.clientTsx, val);
+                } else if (editorFile === "shader") {
+                  setActiveWs({ ...activeWs, shaderGlsl: val });
+                } else if (editorFile === "style") {
+                  setActiveWs({ ...activeWs, styleCss: val });
                 } else {
                   setManifestDraft(val);
                 }
@@ -512,6 +704,8 @@ export function App() {
             <LiveKernelSimulator
               manifest={activeWs.manifest}
               compiledClientMjs={compiledMjs}
+              styleCss={activeWs.styleCss}
+              shaderGlsl={activeWs.shaderGlsl}
               onSelectRegionForXRay={(regionId) => {
                 showToast(`已选中区域 ${regionId}，可在左侧一键插入接管/包装代码`);
               }}

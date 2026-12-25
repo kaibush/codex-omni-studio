@@ -70,6 +70,78 @@ describe("codex-omni-studio standalone server & marketplace registry", () => {
     expect(unpacked.manifest.name).toBe("禅意悬浮抽屉侧栏");
     expect(unpacked.files["dist/client.mjs"]?.content).toContain("replaceRegion");
 
+    // Create workspace from template and delete it
+    const createWsRes = await app.inject({
+      method: "POST",
+      url: "/api/workspaces",
+      payload: {
+        template: "theme-3d-shader",
+        id: "custom.aurora-test-theme",
+        name: "极光测试主题",
+        author: "Tester"
+      }
+    });
+    expect(createWsRes.statusCode).toBe(200);
+    expect(createWsRes.json().workspace.id).toBe("custom.aurora-test-theme");
+    expect(createWsRes.json().workspace.shaderGlsl).toContain("void main()");
+
+    const delWsRes = await app.inject({
+      method: "DELETE",
+      url: "/api/workspaces/custom.aurora-test-theme"
+    });
+    expect(delWsRes.statusCode).toBe(200);
+
+    // Invalid template returns 400
+    const badWsRes = await app.inject({
+      method: "POST",
+      url: "/api/workspaces",
+      payload: { template: "non-existent" }
+    });
+    expect(badWsRes.statusCode).toBe(400);
+
+    // List version history
+    const versionsRes = await app.inject({
+      method: "GET",
+      url: "/api/registry/packages/community.zen-floating-sidebar/versions"
+    });
+    expect(versionsRes.statusCode).toBe(200);
+    const versionsJson = versionsRes.json() as {
+      packageId: string;
+      versions: Array<{ version: string; sha256: string; createdAt: string }>;
+    };
+    expect(versionsJson.packageId).toBe("community.zen-floating-sidebar");
+    expect(versionsJson.versions.length).toBeGreaterThanOrEqual(1);
+    expect(versionsJson.versions[0]?.version).toBe("0.1.0");
+    expect(versionsJson.versions[0]?.sha256).toBeTruthy();
+
+    await app.close();
+  });
+
+  it("protects DELETE /api/registry/packages/:id with OMNI_STUDIO_PUBLISH_TOKEN when configured", async () => {
+    const tmp = mkdtempSync(path.join(tmpdir(), "omni-studio-auth-test-"));
+    tempDirs.push(tmp);
+
+    const { app } = await createStudioServer({ dataDir: tmp, publishToken: "secret-token-123" });
+
+    const unauth = await app.inject({
+      method: "DELETE",
+      url: "/api/registry/packages/official.arc-spaces-sidebar"
+    });
+    expect(unauth.statusCode).toBe(401);
+
+    const authed = await app.inject({
+      method: "DELETE",
+      url: "/api/registry/packages/official.arc-spaces-sidebar",
+      headers: { authorization: "Bearer secret-token-123" }
+    });
+    expect(authed.statusCode).toBe(200);
+
+    const missing = await app.inject({
+      method: "GET",
+      url: "/api/registry/packages/official.arc-spaces-sidebar"
+    });
+    expect(missing.statusCode).toBe(404);
+
     await app.close();
   });
 });

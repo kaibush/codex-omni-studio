@@ -22,20 +22,25 @@ import {
   type OmniThemeContribution,
   type OmniWorkbenchViewSpec
 } from "@codex-omni/plugin-sdk";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { loadCompiledClientPluginModule } from "./runtime-loader";
 
 interface SimulatorProps {
   manifest: OmniPluginManifest;
   compiledClientMjs: string;
+  styleCss?: string | undefined;
+  shaderGlsl?: string | undefined;
   onSelectRegionForXRay?: ((regionId: string) => void) | undefined;
 }
 
 export function LiveKernelSimulator({
   manifest,
   compiledClientMjs,
+  styleCss,
+  shaderGlsl,
   onSelectRegionForXRay
 }: SimulatorProps) {
+  const hostFrameRef = useRef<HTMLDivElement | null>(null);
   const [pluginEnabled, setPluginEnabled] = useState(true);
   const [isDark, setIsDark] = useState(true);
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
@@ -289,7 +294,27 @@ export function LiveKernelSimulator({
     };
   }, [kernel, manifest, compiledClientMjs, pluginEnabled, activeProjectId, activeSessionId, sessions, projects, isDark]);
 
+  // Inject plugin styleCss into a scoped <style> tag inside the simulator (cleaned up on unmount/change)
+  useEffect(() => {
+    const container = hostFrameRef.current;
+    const css = pluginEnabled ? (styleCss ?? "").trim() : "";
+    if (!container || !css) return;
+
+    const styleEl = document.createElement("style");
+    styleEl.setAttribute("data-omni-sim-style", manifest.id);
+    const scopeId = `sim-scope-${manifest.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+    styleEl.textContent = `@scope (.${scopeId}) {\n${css}\n}`;
+    container.appendChild(styleEl);
+
+    return () => {
+      styleEl.remove();
+    };
+  }, [manifest.id, pluginEnabled, styleCss]);
+
   void tick;
+  const scopeClass = `sim-scope-${manifest.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  const hasShaders =
+    (manifest.contributes.shaders?.length ?? 0) > 0 || Boolean(shaderGlsl?.trim());
   const sidebarDesc = kernel.regions.resolveRegion("shell.sidebar");
   const composerDesc = kernel.regions.resolveRegion("shell.composer");
   const leftStatus = kernel.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:left");
@@ -393,7 +418,8 @@ export function LiveKernelSimulator({
 
       {/* Simulated 1:1 Codex Omni Host Frame */}
       <div
-        className="sim-host-frame"
+        ref={hostFrameRef}
+        className={`sim-host-frame ${scopeClass}`}
         style={{
           maxWidth: viewport === "mobile" ? 390 : "100%",
           margin: viewport === "mobile" ? "0 auto" : undefined,
@@ -429,7 +455,14 @@ export function LiveKernelSimulator({
                   {manifest.name}
                 </span>
               </div>
-              <span style={{ fontSize: 11, opacity: 0.7 }}>OmniKernel v0.3 · 零重启热插拔</span>
+              <div className="sim-header-meta">
+                {pluginEnabled && hasShaders ? (
+                  <span className="sim-shader-pill" title="该插件贡献了 WebGL / GLSL 着色器">
+                    ✦ GLSL Shader Live
+                  </span>
+                ) : null}
+                <span style={{ fontSize: 11, opacity: 0.7 }}>OmniKernel v0.3 · 零重启热插拔</span>
+              </div>
             </header>
 
             <div
