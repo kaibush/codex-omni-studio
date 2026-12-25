@@ -1,0 +1,5 @@
+# Example Caddy reverse proxy for standalone Codex Omni Studio & Plugin Marketplace
+plugins.example.com {
+  encode zstd gzip
+  reverse_proxy 127.0.0.1:8799
+}

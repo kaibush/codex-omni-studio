@@ -1,0 +1,20 @@
+{
+  "name": "codex-omni-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone Plugin & Theme Creation IDE, Compiler, 1:1 Microkernel Simulator, and Deployable Plugin Marketplace Service for Codex Omni",
+  "type": "module",
+  "packageManager": "pnpm@10.15.1",
+  "scripts": {
+    "dev": "pnpm --filter @codex-omni/plugin-sdk build && pnpm --filter @omni-studio/packager build && pnpm --parallel --filter @omni-studio/server --filter @omni-studio/web dev",
+    "build": "pnpm --filter @codex-omni/plugin-sdk build && pnpm --filter @omni-studio/packager build && pnpm --filter @omni-studio/web build && pnpm --filter @omni-studio/server build",
+    "start": "pnpm --filter @omni-studio/server start",
+    "typecheck": "pnpm --filter @codex-omni/plugin-sdk build && pnpm --filter @omni-studio/packager build && pnpm -r typecheck",
+    "test": "pnpm --filter @codex-omni/plugin-sdk build && pnpm --filter @omni-studio/packager build && pnpm -r test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.2.1",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}

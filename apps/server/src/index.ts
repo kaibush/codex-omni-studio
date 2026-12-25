@@ -1,0 +1,273 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import cors from "@fastify/cors";
+import fastifyStatic from "@fastify/static";
+import { validateOmniPluginManifest } from "@codex-omni/plugin-sdk";
+import { buildOmniPackage, type OmniPackageFileEntry } from "@omni-studio/packager";
+import Fastify, { type FastifyInstance } from "fastify";
+import { compilePluginSources } from "./compiler.js";
+import { StudioDatabaseStore } from "./store.js";
+
+export interface StudioServerOptions {
+  dataDir?: string | undefined;
+  dbFilePath?: string | undefined;
+  publishToken?: string | undefined;
+  staticDir?: string | undefined;
+}
+
+export async function createStudioServer(
+  options: StudioServerOptions = {}
+): Promise<{ app: FastifyInstance; store: StudioDatabaseStore }> {
+  const dataDir = options.dataDir ?? process.env.OMNI_STUDIO_DATA_DIR ?? "./data";
+  const publishToken = (options.publishToken ?? process.env.OMNI_STUDIO_PUBLISH_TOKEN ?? "").trim();
+  const store = new StudioDatabaseStore(dataDir, options.dbFilePath);
+  await store.ensureSeeded();
+
+  const app = Fastify({
+    logger: false,
+    bodyLimit: 50 * 1024 * 1024
+  });
+
+  await app.register(cors, {
+    origin: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+  });
+
+  app.addContentTypeParser(
+    "application/octet-stream",
+    { parseAs: "buffer" },
+    (_req, body, done) => {
+      done(null, body);
+    }
+  );
+
+  // --- Health & Service Metadata ---
+  app.get("/api/health", async () => ({
+    ok: true,
+    service: "codex-omni-studio",
+    sdkVersion: "0.3.0",
+    packagesCount: store.listMarketplacePackages().length,
+    workspacesCount: store.listWorkspaces().length
+  }));
+
+  // --- Public / Team Plugin Marketplace Registry APIs ---
+  app.get("/api/registry/packages", async (req) => {
+    const q = req.query as { category?: string; q?: string };
+    return {
+      packages: store.listMarketplacePackages({
+        category: q.category,
+        query: q.q
+      })
+    };
+  });
+
+  app.get("/api/registry/packages/:id", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const pkg = store.getMarketplacePackage(id);
+    if (!pkg) return reply.code(404).send({ error: `Package "${id}" not found` });
+    const bundle = store.readUnpackedBundle(id, pkg.version);
+    return {
+      package: pkg,
+      clientSource: bundle?.files["src/client.tsx"]?.content ?? "",
+      serverSource: bundle?.files["src/server.ts"]?.content ?? "",
+      clientMjs: bundle?.files["dist/client.mjs"]?.content ?? ""
+    };
+  });
+
+  app.get("/api/registry/packages/:id/:version/bundle", async (req, reply) => {
+    const { id, version } = req.params as { id: string; version: string };
+    const bundle = store.readUnpackedBundle(id, version);
+    if (!bundle) return reply.code(404).send({ error: "Package version bundle not found" });
+    return bundle;
+  });
+
+  app.get("/api/registry/packages/:id/:version/download", async (req, reply) => {
+    const { id, version } = req.params as { id: string; version: string };
+    const archive = store.readPackageArchive(id, version, true);
+    if (!archive) return reply.code(404).send({ error: "Package archive not found" });
+    const filename = `${id.replace(/[^a-zA-Z0-9._-]/g, "_")}-${version}.omni-pkg`;
+    reply.header("content-type", "application/gzip");
+    reply.header("content-disposition", `attachment; filename="${filename}"`);
+    return reply.send(archive);
+  });
+
+  app.post("/api/registry/publish", async (req, reply) => {
+    if (publishToken) {
+      const authHeader = req.headers.authorization ?? "";
+      if (authHeader !== `Bearer ${publishToken}`) {
+        return reply.code(401).send({ error: "Valid publish token required" });
+      }
+    }
+    try {
+      if (Buffer.isBuffer(req.body)) {
+        const published = store.publishArchive(req.body);
+        return { ok: true, package: published };
+      }
+      const body = req.body as {
+        manifest?: unknown;
+        clientTsx?: string;
+        serverTs?: string;
+        styleCss?: string;
+      };
+      const check = validateOmniPluginManifest(body.manifest);
+      if (!check.ok) return reply.code(400).send({ error: check.error });
+      const compiled = await compilePluginSources({
+        clientTsx: body.clientTsx,
+        serverTs: body.serverTs
+      });
+      if (!compiled.ok) {
+        return reply.code(400).send({ error: compiled.errors.join("\n") });
+      }
+      const files: Record<string, OmniPackageFileEntry> = {};
+      if (body.clientTsx) files["src/client.tsx"] = { encoding: "utf8", content: body.clientTsx };
+      if (compiled.clientMjs) files["dist/client.mjs"] = { encoding: "utf8", content: compiled.clientMjs };
+      if (body.serverTs) files["src/server.ts"] = { encoding: "utf8", content: body.serverTs };
+      if (compiled.serverMjs) files["dist/server.mjs"] = { encoding: "utf8", content: compiled.serverMjs };
+      if (body.styleCss) files["dist/client.css"] = { encoding: "utf8", content: body.styleCss };
+
+      const { archiveBuffer } = buildOmniPackage({ manifest: check.manifest, files });
+      const published = store.publishArchive(archiveBuffer);
+      return { ok: true, package: published };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // --- Creator Studio Workspaces, 15ms Compiler & Live Dev-Link Push APIs ---
+  app.get("/api/workspaces", async () => ({
+    workspaces: store.listWorkspaces()
+  }));
+
+  app.post("/api/workspaces/fork", async (req, reply) => {
+    const body = req.body as { sourcePackageId: string; newId: string; newName: string; author?: string };
+    const bundle = store.readUnpackedBundle(body.sourcePackageId);
+    if (!bundle) return reply.code(404).send({ error: "Source package not found" });
+
+    const forkedManifest = {
+      ...bundle.manifest,
+      id: body.newId.trim().toLowerCase(),
+      name: body.newName.trim(),
+      author: body.author?.trim() || bundle.manifest.author,
+      version: "0.1.0"
+    };
+    const check = validateOmniPluginManifest(forkedManifest);
+    if (!check.ok) return reply.code(400).send({ error: check.error });
+
+    const ws = store.saveWorkspace({
+      id: check.manifest.id,
+      name: check.manifest.name,
+      manifest: check.manifest,
+      clientTsx: bundle.files["src/client.tsx"]?.content ?? "",
+      serverTs: bundle.files["src/server.ts"]?.content ?? "",
+      shaderGlsl: check.manifest.contributes.shaders[0]?.fragmentShader ?? "",
+      styleCss: bundle.files["dist/client.css"]?.content ?? ""
+    });
+    return { ok: true, workspace: ws };
+  });
+
+  app.put("/api/workspaces/:id", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as {
+      manifest: unknown;
+      clientTsx?: string;
+      serverTs?: string;
+      shaderGlsl?: string;
+      styleCss?: string;
+    };
+    const check = validateOmniPluginManifest(body.manifest);
+    if (!check.ok) return reply.code(400).send({ error: check.error });
+
+    const compiled = await compilePluginSources({
+      clientTsx: body.clientTsx,
+      serverTs: body.serverTs
+    });
+
+    const saved = store.saveWorkspace({
+      id,
+      name: check.manifest.name,
+      manifest: check.manifest,
+      clientTsx: body.clientTsx ?? "",
+      serverTs: body.serverTs ?? "",
+      shaderGlsl: body.shaderGlsl ?? "",
+      styleCss: body.styleCss ?? ""
+    });
+
+    return {
+      ok: compiled.ok,
+      workspace: saved,
+      compiled
+    };
+  });
+
+  app.post("/api/compile", async (req) => {
+    const body = req.body as { clientTsx?: string; serverTs?: string };
+    return compilePluginSources(body);
+  });
+
+  app.post("/api/workspaces/:id/dev-push", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = req.body as { hostUrl: string; devToken?: string };
+    const ws = store.getWorkspace(id);
+    if (!ws) return reply.code(404).send({ error: "Workspace not found" });
+
+    const compiled = await compilePluginSources({
+      clientTsx: ws.clientTsx,
+      serverTs: ws.serverTs
+    });
+    if (!compiled.ok) return reply.code(400).send({ error: compiled.errors.join("\n") });
+
+    const files: Record<string, OmniPackageFileEntry> = {
+      "src/client.tsx": { encoding: "utf8", content: ws.clientTsx }
+    };
+    if (compiled.clientMjs) files["dist/client.mjs"] = { encoding: "utf8", content: compiled.clientMjs };
+    if (ws.serverTs) files["src/server.ts"] = { encoding: "utf8", content: ws.serverTs };
+    if (compiled.serverMjs) files["dist/server.mjs"] = { encoding: "utf8", content: compiled.serverMjs };
+    if (ws.styleCss) files["dist/client.css"] = { encoding: "utf8", content: ws.styleCss };
+
+    const { archiveBuffer, bundle } = buildOmniPackage({ manifest: ws.manifest, files });
+    const targetUrl = `${body.hostUrl.replace(/\/$/, "")}/api/plugins/_dev/hot-push`;
+    const upstream = await fetch(targetUrl, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/octet-stream",
+        ...(body.devToken ? { authorization: `Bearer ${body.devToken}` } : {})
+      },
+      body: new Uint8Array(archiveBuffer)
+    });
+    if (!upstream.ok) {
+      return reply
+        .code(502)
+        .send({ error: `Host rejected hot-push (${upstream.status}): ${await upstream.text()}` });
+    }
+    return { ok: true, sha256: bundle.sha256 };
+  });
+
+  // --- Production Static Frontend Hosting (Self-Deployable Standalone Service) ---
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const candidateStatic =
+    options.staticDir ??
+    ([
+      path.resolve(__dirname, "../../web/dist"),
+      path.resolve(__dirname, "../public")
+    ].find((p) => existsSync(p)));
+
+  if (candidateStatic && existsSync(candidateStatic)) {
+    await app.register(fastifyStatic, {
+      root: candidateStatic,
+      prefix: "/"
+    });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith("/api/")) {
+        return reply.code(404).send({ error: "API route not found" });
+      }
+      return reply.sendFile("index.html");
+    });
+  }
+
+  app.addHook("onClose", async () => {
+    store.close();
+  });
+
+  return { app, store };
+}
