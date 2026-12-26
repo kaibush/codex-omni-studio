@@ -70,9 +70,15 @@ function ShaderPreviewLayer({
     const gl = canvas.getContext("webgl", {
       alpha: true,
       premultipliedAlpha: true,
-      antialias: false
+      antialias: false,
+      preserveDrawingBuffer: false
     });
     if (!gl) return;
+
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+    };
+    canvas.addEventListener("webglcontextlost", handleContextLost, false);
 
     const raw = glslSource.trim();
     const hasHeader =
@@ -128,11 +134,15 @@ function ShaderPreviewLayer({
 
     let disposed = false;
     let rafId = 0;
+    const isNarrow = typeof window !== "undefined" && window.innerWidth <= 767;
     const startMs = performance.now();
     const render = (now = performance.now()) => {
-      if (disposed) return;
-      const w = Math.max(180, Math.min(540, Math.round((canvas.clientWidth || 400) * 0.72)));
-      const h = Math.max(140, Math.min(360, Math.round((canvas.clientHeight || 300) * 0.72)));
+      if (disposed || gl.isContextLost()) return;
+      const scale = isNarrow ? 0.6 : 0.72;
+      const maxW = isNarrow ? 400 : 540;
+      const maxH = isNarrow ? 280 : 360;
+      const w = Math.max(180, Math.min(maxW, Math.round((canvas.clientWidth || 360) * scale)));
+      const h = Math.max(140, Math.min(maxH, Math.round((canvas.clientHeight || 260) * scale)));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -155,6 +165,7 @@ function ShaderPreviewLayer({
     return () => {
       disposed = true;
       window.cancelAnimationFrame(rafId);
+      canvas.removeEventListener("webglcontextlost", handleContextLost);
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
     };
@@ -181,9 +192,13 @@ export function LiveKernelSimulator({
   onSelectRegionForXRay
 }: SimulatorProps) {
   const hostFrameRef = useRef<HTMLDivElement | null>(null);
+  const isDarkRef = useRef(initialDark);
   const [pluginEnabled, setPluginEnabled] = useState(true);
   const [isDark, setIsDark] = useState(initialDark);
-  const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
+  isDarkRef.current = isDark;
+  const [viewport, setViewport] = useState<"desktop" | "mobile">(() =>
+    typeof window !== "undefined" && window.innerWidth <= 767 ? "mobile" : "desktop"
+  );
   const [mobileSimPane, setMobileSimPane] = useState<"chat" | "sidebar" | "workbench">("chat");
   const [xray, setXray] = useState(false);
   const [activeWorkbenchTab, setActiveWorkbenchTab] = useState("terminal");
@@ -302,7 +317,7 @@ export function LiveKernelSimulator({
       });
 
       nextKernel.provideCoreService(OmniServices.Theme, {
-        resolvedPolarity: isDark ? "dark" : "light",
+        resolvedPolarity: isDarkRef.current ? "dark" : "light",
         activeThemeId: "studio",
         setActiveTheme: () => {},
         registerTheme: (t: OmniThemeContribution) => {
@@ -435,7 +450,10 @@ export function LiveKernelSimulator({
 
       await nextKernel.start();
       if (!cancelled) {
-        setKernel(nextKernel);
+        setKernel((prev) => {
+          if (prev && prev !== nextKernel) void prev.dispose();
+          return nextKernel;
+        });
         setTick((v) => v + 1);
       } else {
         await nextKernel.dispose();
@@ -450,9 +468,20 @@ export function LiveKernelSimulator({
     return () => {
       cancelled = true;
       unsub();
-      void nextKernel.dispose();
     };
-  }, [manifest, compiledClientMjs, pluginEnabled, activeProjectId, activeSessionId, sessions, projects, isDark]);
+  }, [manifest, compiledClientMjs, pluginEnabled, activeProjectId, activeSessionId, sessions, projects]);
+
+  // Dispose active kernel only when simulator unmounts
+  const kernelRef = useRef<OmniKernel | null>(null);
+  kernelRef.current = kernel;
+  useEffect(() => {
+    return () => {
+      if (kernelRef.current) {
+        void kernelRef.current.dispose();
+        kernelRef.current = null;
+      }
+    };
+  }, []);
 
   // Auto-select plugin custom workbench tab when plugin contributes one
   useEffect(() => {
@@ -549,7 +578,12 @@ export function LiveKernelSimulator({
             className={pluginEnabled ? "active" : ""}
           >
             {pluginEnabled ? <Pause size={13} /> : <Play size={13} />}
-            <span>{pluginEnabled ? "插件已热挂载 · 点此对比原生" : "插件已挂起 · 当前为原生"}</span>
+            <span className="sim-lbl-full">
+              {pluginEnabled ? "插件已热挂载 · 点此对比原生" : "插件已挂起 · 当前为原生"}
+            </span>
+            <span className="sim-lbl-short">
+              {pluginEnabled ? "插件态" : "原生态"}
+            </span>
           </button>
           <button
             type="button"
@@ -557,21 +591,25 @@ export function LiveKernelSimulator({
             className={xray ? "active" : ""}
           >
             <Crosshair size={13} />
-            <span>区域透视</span>
+            <span className="sim-lbl-full">区域透视</span>
+            <span className="sim-lbl-short">透视</span>
           </button>
         </div>
 
         <div className="sim-toolbar-right">
           <button type="button" onClick={() => setIsDark((v) => !v)}>
             {isDark ? <Moon size={13} /> : <Sun size={13} />}
-            <span>{isDark ? "深色极性" : "浅色极性"}</span>
+            <span className="sim-lbl-full">{isDark ? "深色极性" : "浅色极性"}</span>
+            <span className="sim-lbl-short">{isDark ? "深色" : "浅色"}</span>
           </button>
           <button
             type="button"
             onClick={() => setViewport((v) => (v === "desktop" ? "mobile" : "desktop"))}
+            className="sim-viewport-btn"
           >
             {viewport === "desktop" ? <Monitor size={13} /> : <Smartphone size={13} />}
-            <span>{viewport === "desktop" ? "桌面宽屏" : "手机 390px"}</span>
+            <span className="sim-lbl-full">{viewport === "desktop" ? "桌面宽屏" : "手机 390px"}</span>
+            <span className="sim-lbl-short">{viewport === "desktop" ? "桌面" : "手机"}</span>
           </button>
         </div>
       </div>

@@ -386,6 +386,19 @@ export function App() {
   }, [polarity]);
 
   useEffect(() => {
+    const anyModalOpen = Boolean(previewPkg || detailPkg || versionsModal || templateDrawerOpen);
+    if (!anyModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.overscrollBehavior = prevOverscroll;
+    };
+  }, [previewPkg, detailPkg, versionsModal, templateDrawerOpen]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isEditing =
@@ -1616,38 +1629,41 @@ export function App() {
           onClick={() => setPreviewPkg(null)}
         >
           <div className="sandbox-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="drawer-head">
-              <div className="drawer-title-group">
-                <span className="soft-tag" style={{ width: "fit-content" }}>
+            <div className="drawer-head sandbox-drawer-head">
+              <div className="sandbox-top-row">
+                <span className="soft-tag">
                   <span className="live-signal-dot" aria-hidden="true" />
                   实时微内核沙箱
                 </span>
+                <div className="drawer-actions">
+                  <button
+                    type="button"
+                    onClick={() => void handleForkFromMarketplace(previewPkg.pkg)}
+                    className="btn-hairline sm"
+                  >
+                    <GitFork size={14} />
+                    <span>二开</span>
+                  </button>
+                  <a href={toRelativeUrl(previewPkg.pkg.downloadUrl)} className="btn-obsidian sm">
+                    <Download size={14} />
+                    <span className="sim-lbl-full">下载 .omni-pkg</span>
+                    <span className="sim-lbl-short">下载</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewPkg(null)}
+                    className="btn-icon-close"
+                    aria-label="关闭沙箱预览"
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+              </div>
+              <div className="drawer-title-group">
                 <h3>{previewPkg.pkg.name}</h3>
                 <span className="drawer-meta">
                   <code>{previewPkg.pkg.id}</code> · v{previewPkg.pkg.version}
                 </span>
-              </div>
-              <div className="drawer-actions">
-                <button
-                  type="button"
-                  onClick={() => void handleForkFromMarketplace(previewPkg.pkg)}
-                  className="btn-hairline sm"
-                >
-                  <GitFork size={14} />
-                  <span>二开</span>
-                </button>
-                <a href={toRelativeUrl(previewPkg.pkg.downloadUrl)} className="btn-obsidian sm">
-                  <Download size={14} />
-                  <span>下载 .omni-pkg</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setPreviewPkg(null)}
-                  className="btn-icon-close"
-                  aria-label="关闭沙箱预览"
-                >
-                  <X size={17} />
-                </button>
               </div>
             </div>
             <LiveKernelSimulator

@@ -3030,10 +3030,14 @@
   font-weight: 600;
 }
 
+.sim-lbl-short {
+  display: none;
+}
+
 .sim-toolbar button.active {
   border-color: var(--accent);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-ink);
 }
 
 .sim-error-banner {
@@ -3062,9 +3066,10 @@
   --sim-surface: #ffffff;
   --sim-surface-2: #eceef2;
   --sim-ink: #1d1d1f;
-  --sim-muted: #6e6e73;
+  --sim-muted: #5f5f67;
   --sim-border: rgba(29, 29, 31, 0.1);
   --sim-accent: #18181b;
+  --sim-accent-ink: #ffffff;
 }
 
 .sim-host-frame.sim-dark {
@@ -3072,9 +3077,10 @@
   --sim-surface: #202026;
   --sim-surface-2: #2a2a32;
   --sim-ink: #f5f5f7;
-  --sim-muted: #9898a2;
+  --sim-muted: #a1a1aa;
   --sim-border: rgba(255, 255, 255, 0.11);
   --sim-accent: #f4f4f5;
+  --sim-accent-ink: #0e0e10;
 }
 
 .sim-host-frame {
@@ -3169,7 +3175,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 10px;
-  color: #ffffff;
+  color: var(--sim-accent-ink);
   background: var(--sim-accent) !important;
   font-weight: 700;
 }
@@ -3275,7 +3281,21 @@
   flex-shrink: 0;
 }
 
+.sandbox-drawer-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.sandbox-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .sim-header {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -3324,7 +3344,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--sim-accent);
-  color: #ffffff;
+  color: var(--sim-accent-ink);
   font-size: 10px;
   font-weight: 700;
 }
@@ -3370,7 +3390,7 @@
   padding: 9px 14px;
   border-radius: 16px 16px 4px 16px;
   background: var(--sim-accent);
-  color: #ffffff;
+  color: var(--sim-accent-ink);
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -3407,6 +3427,7 @@
 }
 
 .sim-composer-slot {
+  flex-shrink: 0;
   padding: 10px 12px;
   border-top: 1px solid var(--sim-border);
   background: var(--sim-surface);
@@ -3438,7 +3459,7 @@
   padding: 5px 12px;
   border-radius: var(--radius-pill);
   background: var(--sim-accent);
-  color: #ffffff;
+  color: var(--sim-accent-ink);
   font-size: 11.5px;
   font-weight: 700;
   flex-shrink: 0;
@@ -3517,6 +3538,7 @@
 }
 
 .sim-statusbar {
+  flex-shrink: 0;
   position: relative;
   z-index: 2;
   border-top: 1px solid var(--sim-border);
@@ -3590,10 +3612,225 @@
 }
 
 @media (max-width: 767px) {
+  /* Prevent iOS Safari auto-zoom on focused form fields */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
   .desktop-nav,
   .keycap,
   .brand-sub {
     display: none;
+  }
+
+  /* Native iOS full-screen sheet for Live Preview Sandbox */
+  .modal-backdrop {
+    padding: 0;
+    align-items: end;
+    overscroll-behavior: contain;
+  }
+
+  .modal-card {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  .sandbox-modal-backdrop {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .sandbox-modal-card {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+    gap: 10px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 10px calc(14px + env(safe-area-inset-bottom, 0px));
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  .sandbox-modal-card .drawer-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 0 2px;
+  }
+
+  .sandbox-modal-card .drawer-title-group {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .sandbox-modal-card .drawer-title-group h3 {
+    font-size: 16.5px;
+    line-height: 1.28;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sandbox-modal-card .drawer-meta {
+    display: none;
+  }
+
+  .sandbox-modal-card .drawer-actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .sandbox-modal-card .drawer-actions .btn-hairline.sm,
+  .sandbox-modal-card .drawer-actions .btn-obsidian.sm {
+    min-height: 36px;
+    min-width: auto;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
+  /* Full-bleed simulator inside mobile phone without thick fake bezel */
+  .sandbox-modal-card .sim-shell-wrapper {
+    flex: 1;
+    min-height: 0;
+    border-radius: 16px;
+  }
+
+  .sim-lbl-full {
+    display: none;
+  }
+
+  .sim-lbl-short {
+    display: inline;
+  }
+
+  .sim-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .sim-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sim-toolbar-left,
+  .sim-toolbar-right {
+    flex-wrap: nowrap;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .sim-toolbar button {
+    min-height: 38px !important;
+    min-width: auto !important;
+    padding: 0 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .sim-viewport-btn {
+    display: none !important;
+  }
+
+  .sim-stage-well,
+  .sim-stage-well.is-mobile-well {
+    padding: 0;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sim-host-frame,
+  .sim-host-frame.sim-mobile-frame {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .sim-mobile-bar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .sim-mobile-bar button {
+    min-height: 40px;
+    font-size: 12.5px;
+  }
+
+  .sim-body-grid {
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .sim-col-main,
+  .sim-col-sidebar,
+  .sim-col-workbench {
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .sim-timeline {
+    min-height: 180px;
+    flex: 1;
+  }
+
+  .sim-timeline-content {
+    padding: 12px;
+    gap: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .sim-builtin-sidebar,
+  .sim-wb-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .sim-header {
+    padding: 9px 12px;
+    gap: 6px;
+  }
+
+  .sim-header-meta,
+  .sim-badge {
+    display: none;
+  }
+
+  .sim-composer-slot {
+    padding: 8px 10px;
+  }
+
+  .sim-statusbar {
+    padding: 7px 10px;
+    font-size: 10.5px;
+  }
+
+  .sim-statusbar-inner {
+    gap: 6px;
+  }
+
+  .sim-sb-side {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .studio-topbar {
