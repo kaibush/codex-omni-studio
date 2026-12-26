@@ -112,12 +112,23 @@ export async function createStudioServer(
   const compileLimiter = new SlidingWindowRateLimiter();
   const pushLimiter = new SlidingWindowRateLimiter();
 
-  // Security headers on every response
-  app.addHook("onSend", async (_req, reply, payload) => {
+  // Security headers + public read-only CORS for marketplace registry GET/HEAD
+  // (keeps strict CORS + CSRF + credentials on all auth/workspace/mutating endpoints).
+  app.addHook("onSend", async (req, reply, payload) => {
     reply.header("x-content-type-options", "nosniff");
     reply.header("x-frame-options", "DENY");
     reply.header("referrer-policy", "same-origin");
     reply.header("permissions-policy", "camera=(), microphone=(), geolocation=()");
+    const urlPath = (req.url ?? "").split("?")[0] ?? "";
+    const isPublicRegistryRead =
+      (req.method === "GET" || req.method === "HEAD") &&
+      (urlPath === "/api/health" ||
+        urlPath === "/api/registry/packages" ||
+        urlPath.startsWith("/api/registry/packages/"));
+    if (isPublicRegistryRead && !reply.getHeader("access-control-allow-origin")) {
+      reply.header("access-control-allow-origin", "*");
+      reply.removeHeader("access-control-allow-credentials");
+    }
     return payload;
   });
 

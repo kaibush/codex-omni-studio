@@ -46,15 +46,27 @@ describe("codex-omni-studio standalone server, RBAC & security hardening", () =>
     expect(health.headers["x-content-type-options"]).toBe("nosniff");
     expect(health.headers["x-frame-options"]).toBe("DENY");
 
-    // Public read marketplace works anonymously
+    // Public read marketplace works anonymously and allows cross-origin reads from Codex Omni hosts
     const listRes = await app.inject({
       method: "GET",
-      url: "/api/registry/packages?category=layout-sidebar"
+      url: "/api/registry/packages?category=layout-sidebar",
+      headers: { origin: "https://codex.lvyrix.com" }
     });
     expect(listRes.statusCode).toBe(200);
+    expect(listRes.headers["access-control-allow-origin"]).toBe("*");
+    expect(listRes.headers["access-control-allow-credentials"]).toBeUndefined();
     const listJson = listRes.json() as { packages: Array<{ id: string; overrides: string[] }> };
     expect(listJson.packages[0]?.id).toBe("official.arc-spaces-sidebar");
     expect(listJson.packages[0]?.overrides).toContain("@omni-builtin/sidebar");
+
+    // Private/write endpoints stay strictly closed to cross-origin requests
+    const privateRes = await app.inject({
+      method: "GET",
+      url: "/api/workspaces",
+      headers: { origin: "https://codex.lvyrix.com" }
+    });
+    expect(privateRes.statusCode).toBe(401);
+    expect(privateRes.headers["access-control-allow-origin"]).toBeUndefined();
 
     // Unauthenticated dev/write calls must be rejected with 401
     expect((await app.inject({ method: "GET", url: "/api/workspaces" })).statusCode).toBe(401);
