@@ -12,6 +12,7 @@
 
 import {
   defineOmniPlugin,
+  GLSL_3D_COMMON,
   OmniKernel,
   OmniServices,
   validateOmniPluginManifest,
@@ -25,48 +26,7 @@ import {
 import React, { useEffect, useRef, useState } from "react";
 import { loadCompiledClientPluginModule } from "./runtime-loader";
 
-const STUDIO_GLSL_COMMON = `
-precision highp float;
-varying vec2 v_uv;
-uniform vec2 u_resolution;
-uniform float u_time;
-uniform float u_dark;
-uniform float u_energy;
-uniform vec2 u_pointer;
-
-mat2 rot2(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
-float hash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-float vnoise2(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
-    mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x),
-    f.y
-  );
-}
-float fbm2(vec2 p) {
-  float s = 0.0, a = 0.5;
-  mat2 m = mat2(0.80, 0.60, -0.60, 0.80);
-  for (int i = 0; i < 4; i++) { s += a * vnoise2(p); p = m * p * 2.04 + vec2(1.7, 9.2); a *= 0.5; }
-  return s;
-}
-float ign(vec2 fc) {
-  return fract(52.9829189 * fract(dot(fc, vec2(0.06711056, 0.00583715))));
-}
-vec2 aspectUv(vec2 uv) {
-  vec2 p = uv - 0.5;
-  p.x *= u_resolution.x / max(1.0, u_resolution.y);
-  return p;
-}
-vec3 acesFilm(vec3 x) {
-  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
-}
-`;
+const STUDIO_GLSL_COMMON = GLSL_3D_COMMON;
 
 const STUDIO_VERT_SRC = `
 attribute vec2 a_pos;

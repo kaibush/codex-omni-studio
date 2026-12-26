@@ -23,7 +23,7 @@ describe("codex-omni-studio standalone server & marketplace registry", () => {
 
     const health = await app.inject({ method: "GET", url: "/api/health" });
     expect(health.statusCode).toBe(200);
-    expect(health.json().packagesCount).toBe(4);
+    expect(health.json().packagesCount).toBe(8);
 
     // Filter Marketplace by sidebar overrides
     const listRes = await app.inject({

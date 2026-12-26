@@ -1,4 +1,10 @@
-import type { OmniPluginManifest } from "@codex-omni/plugin-sdk";
+import {
+  FRAG_3D_ALPINE_CATHEDRAL,
+  FRAG_3D_CYBER_MEGACITY,
+  FRAG_3D_GLACIER_RECON,
+  FRAG_3D_HELLFIRE_RIDER,
+  type OmniPluginManifest
+} from "@codex-omni/plugin-sdk";
 
 export interface SeedPluginTemplate {
   manifest: OmniPluginManifest;
@@ -362,11 +368,11 @@ export default defineClientPlugin({
       id: "official.glacier-cyber-3d-suite",
       name: "冰原行者 · 真 3D 电影视效主题包",
       enName: "Glacier Recon 3D Cinema Theme",
-      version: "2.0.0",
+      version: "2.1.0",
       kind: "theme",
       author: "Omni Core Team",
       description:
-        "包含真 3D 极地冰川激光雷达着色器与高通透冰晶暗夜/极昼双极性配色令牌，零代码冲突，一键热切全站质感。",
+        "源自 Codex Omni 旗舰 3D 着色器：真 3D 极地冰川峡谷、六轮机械车与 3D 激光雷达扫描，搭配亮/暗双极性冰晶配色令牌。",
       engines: { codexOmni: ">=0.1.22" },
       activationEvents: ["onStartup"],
       inject: [],
@@ -422,12 +428,12 @@ export default defineClientPlugin({
           {
             id: "plugin-shader-glacier-3d",
             name: "冰原雷达扫描 · 3D",
+            enName: "Glacier Recon 3D",
             category: "scifi",
-            swatch: ["#0ea5e9", "#2dd4bf"],
+            swatch: ["#082032", "#38bdf8"],
             is3D: true,
             includeCommon: true,
-            fragmentShader:
-              "void main() { vec2 uv = v_uv; float scan = exp(-abs(fract(uv.y * 8.0 - u_time * 0.6) - 0.5) * 18.0); vec3 col = mix(vec3(0.03,0.09,0.18), vec3(0.12,0.92,0.96), scan * 0.65); gl_FragColor = vec4(col * 0.85, 0.85); }"
+            fragmentShader: FRAG_3D_GLACIER_RECON
           }
         ],
         configuration: []
@@ -435,6 +441,375 @@ export default defineClientPlugin({
       marketplace: {
         category: "theme-shader",
         tags: ["3D着色器", "WebGL", "冰川科幻", "双极性主题"],
+        screenshots: [],
+        previewPreset: "workspace-chat"
+      }
+    },
+    clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
+
+export default defineClientPlugin({
+  activate(ctx) {
+    const themeSvc = ctx.optional("omni.theme");
+    if (themeSvc && ctx.manifest.contributes.themes[0]) {
+      themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
+      themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
+    }
+  }
+});`
+  },
+  {
+    manifest: {
+      schemaVersion: 3,
+      id: "official.hellfire-rider-3d",
+      name: "恶灵骑士 · 真 3D 熔岩黑曜主题",
+      enName: "Hellfire Rider 3D Cinema Theme",
+      version: "1.0.0",
+      kind: "theme",
+      author: "Omni Core Team",
+      description:
+        "电影级黑体体积烈焰与焦炭黑曜剪影 3D 着色器，搭配熔岩橙高亮与高对比指令分栏壳层，导入即刻热切换。",
+      engines: { codexOmni: ">=0.1.22" },
+      activationEvents: ["onStartup"],
+      inject: [],
+      optionalInject: ["omni.theme"],
+      provides: [],
+      overrides: [],
+      permissions: ["ui:theme"],
+      entrypoints: { client: "dist/client.mjs" },
+      contributes: {
+        regions: [],
+        statusbar: [],
+        views: [],
+        commands: [],
+        menus: {},
+        aiTools: [],
+        themes: [
+          {
+            id: "plugin-hellfire-3d",
+            name: "恶灵骑士 · 3D",
+            enName: "Hellfire Rider 3D",
+            category: "scifi",
+            badge: "VFX 3D",
+            layoutMode: "command-split",
+            chatStyle: "cyber-hud",
+            scene: "plugin-shader-hellfire-3d",
+            themeColorLight: "#faf4f0",
+            themeColorDark: "#120806",
+            preview: {
+              canvas: "#120806",
+              surface: "#1f100b",
+              sidebar: "#170b08",
+              accent: "#f97316",
+              accentSoft: "rgba(249,115,22,0.2)",
+              text: "#fff4ec",
+              border: "rgba(249,115,22,0.3)",
+              isDarkBias: true
+            },
+            tokens: {
+              light: {
+                "--background": "#faf4f0",
+                "--foreground": "#1c1310",
+                "--live-accent": "#ea580c"
+              },
+              dark: {
+                "--background": "#120806",
+                "--foreground": "#fff4ec",
+                "--live-accent": "#f97316"
+              }
+            }
+          }
+        ],
+        shaders: [
+          {
+            id: "plugin-shader-hellfire-3d",
+            name: "恶灵烈焰 · 3D",
+            enName: "Hellfire Rider 3D",
+            category: "scifi",
+            swatch: ["#1c0905", "#f97316"],
+            is3D: true,
+            includeCommon: true,
+            fragmentShader: FRAG_3D_HELLFIRE_RIDER
+          }
+        ],
+        configuration: []
+      },
+      marketplace: {
+        category: "theme-shader",
+        tags: ["恶灵骑士", "3D着色器", "电影特效", "指令分栏"],
+        screenshots: [],
+        previewPreset: "workspace-chat"
+      }
+    },
+    clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
+
+export default defineClientPlugin({
+  activate(ctx) {
+    const themeSvc = ctx.optional("omni.theme");
+    if (themeSvc && ctx.manifest.contributes.themes[0]) {
+      themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
+      themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
+    }
+  }
+});`
+  },
+  {
+    manifest: {
+      schemaVersion: 3,
+      id: "official.cyber-megacity-3d",
+      name: "赛博深城 2049 · 真 3D 摩天峡谷",
+      enName: "Cyber Megacity 3D Theme",
+      version: "1.0.0",
+      kind: "theme",
+      author: "Omni Core Team",
+      description:
+        "银翼杀手风格 3D 细胞精确摩天楼峡谷、体积探照灯与穿梭飞车流光，默认启用顶栏壳层与玻璃材质。",
+      engines: { codexOmni: ">=0.1.22" },
+      activationEvents: ["onStartup"],
+      inject: [],
+      optionalInject: ["omni.theme"],
+      provides: [],
+      overrides: [],
+      permissions: ["ui:theme"],
+      entrypoints: { client: "dist/client.mjs" },
+      contributes: {
+        regions: [],
+        statusbar: [],
+        views: [],
+        commands: [],
+        menus: {},
+        aiTools: [],
+        themes: [
+          {
+            id: "plugin-cyber-megacity-3d",
+            name: "赛博深城 · 3D",
+            enName: "Cyber Megacity 3D",
+            category: "scifi",
+            badge: "2049 3D",
+            layoutMode: "topbar",
+            chatStyle: "cyber-hud",
+            scene: "plugin-shader-cyber-megacity-3d",
+            themeColorLight: "#eff4ff",
+            themeColorDark: "#080d1e",
+            preview: {
+              canvas: "#080d1e",
+              surface: "#111a34",
+              sidebar: "#0c1327",
+              accent: "#6366f1",
+              accentSoft: "rgba(99,102,241,0.2)",
+              text: "#e6eeff",
+              border: "rgba(99,102,241,0.3)",
+              isDarkBias: true
+            },
+            tokens: {
+              light: {
+                "--background": "#eff4ff",
+                "--foreground": "#0f172a",
+                "--live-accent": "#4f46e5"
+              },
+              dark: {
+                "--background": "#080d1e",
+                "--foreground": "#e6eeff",
+                "--live-accent": "#818cf8"
+              }
+            }
+          }
+        ],
+        shaders: [
+          {
+            id: "plugin-shader-cyber-megacity-3d",
+            name: "赛博摩天峡谷 · 3D",
+            enName: "Cyber Megacity 3D",
+            category: "scifi",
+            swatch: ["#090f24", "#6366f1"],
+            is3D: true,
+            includeCommon: true,
+            fragmentShader: FRAG_3D_CYBER_MEGACITY
+          }
+        ],
+        configuration: []
+      },
+      marketplace: {
+        category: "theme-shader",
+        tags: ["赛博朋克", "2049", "3D建筑", "顶栏壳层"],
+        screenshots: [],
+        previewPreset: "workspace-chat"
+      }
+    },
+    clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
+
+export default defineClientPlugin({
+  activate(ctx) {
+    const themeSvc = ctx.optional("omni.theme");
+    if (themeSvc && ctx.manifest.contributes.themes[0]) {
+      themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
+      themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
+    }
+  }
+});`
+  },
+  {
+    manifest: {
+      schemaVersion: 3,
+      id: "official.alpine-cathedral-3d",
+      name: "雪峰云海 · 真 3D 高原圣殿主题",
+      enName: "Alpine Cathedral 3D Theme",
+      version: "1.0.0",
+      kind: "theme",
+      author: "Omni Core Team",
+      description:
+        "高海拔 3D 喜马拉雅雪峰刺破翻涌云海，亮色极昼清冽通透、暗色月夜冷峻，适配长时间专注编码与阅读。",
+      engines: { codexOmni: ">=0.1.22" },
+      activationEvents: ["onStartup"],
+      inject: [],
+      optionalInject: ["omni.theme"],
+      provides: [],
+      overrides: [],
+      permissions: ["ui:theme"],
+      entrypoints: { client: "dist/client.mjs" },
+      contributes: {
+        regions: [],
+        statusbar: [],
+        views: [],
+        commands: [],
+        menus: {},
+        aiTools: [],
+        themes: [
+          {
+            id: "plugin-alpine-cathedral-3d",
+            name: "雪峰云海 · 3D",
+            enName: "Alpine Cathedral 3D",
+            category: "glass",
+            badge: "NATURE 3D",
+            layoutMode: "left-rail",
+            chatStyle: "editorial",
+            scene: "plugin-shader-alpine-3d",
+            themeColorLight: "#f1f6fb",
+            themeColorDark: "#0b1622",
+            preview: {
+              canvas: "#f1f6fb",
+              surface: "#ffffff",
+              sidebar: "#e7f0f8",
+              accent: "#2563eb",
+              accentSoft: "rgba(37,99,235,0.14)",
+              text: "#0f172a",
+              border: "rgba(37,99,235,0.22)",
+              isDarkBias: false
+            },
+            tokens: {
+              light: {
+                "--background": "#f1f6fb",
+                "--foreground": "#0f172a",
+                "--live-accent": "#2563eb"
+              },
+              dark: {
+                "--background": "#0b1622",
+                "--foreground": "#edf5ff",
+                "--live-accent": "#60a5fa"
+              }
+            }
+          }
+        ],
+        shaders: [
+          {
+            id: "plugin-shader-alpine-3d",
+            name: "高原雪峰云海 · 3D",
+            enName: "Alpine Cathedral 3D",
+            category: "nature",
+            swatch: ["#142438", "#93c5fd"],
+            is3D: true,
+            includeCommon: true,
+            fragmentShader: FRAG_3D_ALPINE_CATHEDRAL
+          }
+        ],
+        configuration: []
+      },
+      marketplace: {
+        category: "theme-shader",
+        tags: ["自然景观", "雪峰云海", "3D着色器", "亮色友好"],
+        screenshots: [],
+        previewPreset: "workspace-chat"
+      }
+    },
+    clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
+
+export default defineClientPlugin({
+  activate(ctx) {
+    const themeSvc = ctx.optional("omni.theme");
+    if (themeSvc && ctx.manifest.contributes.themes[0]) {
+      themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
+      themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
+    }
+  }
+});`
+  },
+  {
+    manifest: {
+      schemaVersion: 3,
+      id: "official.kyoto-editorial-suite",
+      name: "京都纸本 · 静谧出版物主题包",
+      enName: "Kyoto Editorial Theme",
+      version: "1.0.0",
+      kind: "theme",
+      author: "Omni Core Team",
+      description:
+        "迁移自 Codex Omni 经典人文主题：零动效极速省电、和纸暖灰底色 + 朱印红重点 + 专注无界排版，适合深度长对话与文档写作。",
+      engines: { codexOmni: ">=0.1.22" },
+      activationEvents: ["onStartup"],
+      inject: [],
+      optionalInject: ["omni.theme"],
+      provides: [],
+      overrides: [],
+      permissions: ["ui:theme"],
+      entrypoints: { client: "dist/client.mjs" },
+      contributes: {
+        regions: [],
+        statusbar: [],
+        views: [],
+        commands: [],
+        menus: {},
+        aiTools: [],
+        themes: [
+          {
+            id: "plugin-kyoto-editorial",
+            name: "京都纸本",
+            enName: "Kyoto Editorial",
+            category: "minimal",
+            badge: "EDITORIAL",
+            layoutMode: "zen-focus",
+            chatStyle: "magazine",
+            scene: "none",
+            themeColorLight: "#f5f2eb",
+            themeColorDark: "#161413",
+            preview: {
+              canvas: "#f5f2eb",
+              surface: "#fdfcf9",
+              sidebar: "#ede9df",
+              accent: "#c23b2b",
+              accentSoft: "rgba(194,59,43,0.12)",
+              text: "#1c1917",
+              border: "rgba(28,25,23,0.14)",
+              isDarkBias: false
+            },
+            tokens: {
+              light: {
+                "--background": "#f5f2eb",
+                "--foreground": "#1c1917",
+                "--live-accent": "#c23b2b"
+              },
+              dark: {
+                "--background": "#161413",
+                "--foreground": "#f3efe8",
+                "--live-accent": "#e05a47"
+              }
+            }
+          }
+        ],
+        shaders: [],
+        configuration: []
+      },
+      marketplace: {
+        category: "theme-shader",
+        tags: ["京都纸本", "极简出版", "省电无动画", "专注无界"],
         screenshots: [],
         previewPreset: "workspace-chat"
       }

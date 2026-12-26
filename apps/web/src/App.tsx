@@ -107,6 +107,9 @@ function readInitialPolarity(): Polarity {
 function resolvePackageShader(pkg: OmniMarketplacePackageSummary): string {
   const inline = pkg.manifest.contributes.shaders?.[0]?.fragmentShader?.trim();
   if (inline && inline.length > 260) return inline;
+  if (pkg.id.includes("kyoto") || (pkg.kind === "theme" && pkg.manifest.contributes.shaders.length === 0)) {
+    return BUILTIN_SPECIMEN_SHADERS.kyoto;
+  }
   if (pkg.category === "theme-shader" || pkg.kind === "theme") {
     return BUILTIN_SPECIMEN_SHADERS.glacier;
   }

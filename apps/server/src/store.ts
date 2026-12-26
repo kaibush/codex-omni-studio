@@ -93,43 +93,52 @@ export class StudioDatabaseStore {
   }
 
   async ensureSeeded(): Promise<void> {
-    const row = this.db
-      .prepare("SELECT COUNT(*) as cnt FROM marketplace_packages")
-      .get() as { cnt: number };
-    if (row.cnt > 0) return;
-
     for (const seed of OFFICIAL_SEED_PLUGINS) {
-      const compiled = await compilePluginSources({
-        clientTsx: seed.clientTsx,
-        serverTs: seed.serverTs
-      });
-      const files: Record<string, OmniPackageFileEntry> = {
-        "src/client.tsx": { encoding: "utf8", content: seed.clientTsx }
-      };
-      if (compiled.clientMjs) {
-        files["dist/client.mjs"] = { encoding: "utf8", content: compiled.clientMjs };
+      const existingVersion = this.db
+        .prepare("SELECT 1 FROM marketplace_versions WHERE package_id = ? AND version = ?")
+        .get(seed.manifest.id, seed.manifest.version);
+      if (!existingVersion) {
+        const compiled = await compilePluginSources({
+          clientTsx: seed.clientTsx,
+          serverTs: seed.serverTs
+        });
+        const files: Record<string, OmniPackageFileEntry> = {
+          "src/client.tsx": { encoding: "utf8", content: seed.clientTsx }
+        };
+        if (compiled.clientMjs) {
+          files["dist/client.mjs"] = { encoding: "utf8", content: compiled.clientMjs };
+        }
+        if (seed.serverTs) {
+          files["src/server.ts"] = { encoding: "utf8", content: seed.serverTs };
+        }
+        if (compiled.serverMjs) {
+          files["dist/server.mjs"] = { encoding: "utf8", content: compiled.serverMjs };
+        }
+        const shaderGlsl = seed.manifest.contributes.shaders[0]?.fragmentShader ?? seed.shaderGlsl ?? "";
+        if (shaderGlsl.trim()) {
+          files["shaders/main.glsl"] = { encoding: "utf8", content: shaderGlsl };
+        }
+        const { archiveBuffer } = buildOmniPackage({
+          manifest: seed.manifest,
+          files
+        });
+        this.publishArchive(archiveBuffer);
       }
-      if (seed.serverTs) {
-        files["src/server.ts"] = { encoding: "utf8", content: seed.serverTs };
-      }
-      if (compiled.serverMjs) {
-        files["dist/server.mjs"] = { encoding: "utf8", content: compiled.serverMjs };
-      }
-      const { archiveBuffer } = buildOmniPackage({
-        manifest: seed.manifest,
-        files
-      });
-      this.publishArchive(archiveBuffer);
 
-      this.saveWorkspace({
-        id: seed.manifest.id,
-        name: seed.manifest.name,
-        manifest: seed.manifest,
-        clientTsx: seed.clientTsx,
-        serverTs: seed.serverTs ?? "",
-        shaderGlsl: seed.manifest.contributes.shaders[0]?.fragmentShader ?? "",
-        styleCss: seed.styleCss ?? ""
-      });
+      const existingWs = this.db
+        .prepare("SELECT 1 FROM studio_workspaces WHERE id = ?")
+        .get(seed.manifest.id);
+      if (!existingWs) {
+        this.saveWorkspace({
+          id: seed.manifest.id,
+          name: seed.manifest.name,
+          manifest: seed.manifest,
+          clientTsx: seed.clientTsx,
+          serverTs: seed.serverTs ?? "",
+          shaderGlsl: seed.manifest.contributes.shaders[0]?.fragmentShader ?? seed.shaderGlsl ?? "",
+          styleCss: seed.styleCss ?? ""
+        });
+      }
     }
   }
 
