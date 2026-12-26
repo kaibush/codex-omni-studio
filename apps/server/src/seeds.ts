@@ -21,11 +21,11 @@ export const OFFICIAL_SEED_PLUGINS: SeedPluginTemplate[] = [
       id: "official.arc-spaces-sidebar",
       name: "Arc 空间侧边栏重塑包",
       enName: "Arc Spaces Sidebar",
-      version: "1.1.0",
+      version: "1.2.0",
       kind: "ui-region",
       author: "Omni Core Team",
       description:
-        "彻底替换默认左侧工程树，改造成 Arc 浏览器风格顶部空间胶囊轨 + 置顶高频对话卡片 + 悬浮新建指令舱，停用自动无损恢复原侧栏。",
+        "将左侧工程树重塑为 Arc 浏览器风格：横向可滚动空间胶囊轨、对话实时检索、当前会话高亮与底部快速新建/设置入口，停用自动无损恢复原侧栏。",
       engines: { codexOmni: ">=0.1.22" },
       activationEvents: ["onStartup"],
       inject: ["omni.projects", "omni.sessions", "omni.router"],
@@ -86,60 +86,194 @@ export default defineClientPlugin({
     const routerSvc = ctx.optional("omni.router");
 
     function ArcSpacesSidebar() {
+      const [, forceUpdate] = React.useReducer((n) => n + 1, 0);
+      const [query, setQuery] = React.useState("");
+
+      React.useEffect(() => {
+        const unsubs = [];
+        if (projectsSvc && projectsSvc.subscribe) unsubs.push(projectsSvc.subscribe(forceUpdate));
+        if (sessionsSvc && sessionsSvc.subscribe) unsubs.push(sessionsSvc.subscribe(forceUpdate));
+        if (routerSvc && routerSvc.subscribe) unsubs.push(routerSvc.subscribe(forceUpdate));
+        return () => unsubs.forEach((fn) => fn && fn());
+      }, []);
+
       const projects = projectsSvc ? projectsSvc.list() : [];
       const activeProj = projectsSvc ? projectsSvc.getActive() : projects[0];
-      const sessions = activeProj && sessionsSvc ? sessionsSvc.listByProject(activeProj.id) : [];
+      const activeSessionId = routerSvc ? routerSvc.activeSessionId : null;
+      const rawSessions = activeProj && sessionsSvc ? sessionsSvc.listByProject(activeProj.id) : [];
+      const q = query.trim().toLowerCase();
+      const sessions = q
+        ? rawSessions.filter((s) => String(s.title || "").toLowerCase().includes(q))
+        : rawSessions;
 
       return (
-        <aside className="arc-sidebar-preview" style={{
-          display: "flex", flexDirection: "column", height: "100%", padding: "12px",
-          background: "linear-gradient(180deg, rgba(56,189,248,0.12), rgba(99,102,241,0.06))",
-          borderRight: "1px solid rgba(56,189,248,0.28)", gap: "10px"
-        }}>
-          <div style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.08em", opacity: 0.7 }}>
-            ARC SPACES · 空间切换轨
+        <aside
+          className="arc-spaces-sidebar"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            width: "100%",
+            minWidth: 0,
+            maxWidth: "100%",
+            height: "100%",
+            padding: "12px",
+            boxSizing: "border-box",
+            overflow: "hidden",
+            gap: "10px",
+            background: "var(--sidebar, var(--card))",
+            color: "var(--sidebar-foreground, var(--foreground))"
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexShrink: 0 }}>
+            <span style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.06em", color: "var(--muted-foreground)" }}>
+              ARC SPACES · 空间轨
+            </span>
+            <button
+              type="button"
+              onClick={() => routerSvc && routerSvc.openSettings && routerSvc.openSettings("general")}
+              style={{
+                padding: "3px 8px",
+                borderRadius: "999px",
+                fontSize: "10.5px",
+                fontWeight: 500,
+                border: "1px solid var(--border)",
+                background: "var(--card)",
+                color: "var(--foreground)",
+                cursor: "pointer"
+              }}
+            >
+              设置
+            </button>
           </div>
-          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-            {projects.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => routerSvc && routerSvc.openProject(p.id)}
-                style={{
-                  padding: "5px 10px", borderRadius: "999px", fontSize: "11px", fontWeight: 600,
-                  border: "1px solid rgba(56,189,248,0.4)",
-                  background: activeProj && activeProj.id === p.id ? "#0ea5e9" : "rgba(15,23,42,0.25)",
-                  color: activeProj && activeProj.id === p.id ? "#fff" : "inherit",
-                  cursor: "pointer"
-                }}
-              >
-                ✦ {p.name}
-              </button>
-            ))}
-          </div>
-          <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "6px", marginTop: "4px" }}>
-            {sessions.map((s) => (
-              <div
-                key={s.id}
-                onClick={() => routerSvc && routerSvc.openSession(s.projectId, s.id)}
-                style={{
-                  padding: "8px 10px", borderRadius: "10px", fontSize: "12px", cursor: "pointer",
-                  background: "rgba(56,189,248,0.10)", border: "1px solid rgba(56,189,248,0.22)",
-                  display: "flex", justifyContent: "space-between", alignItems: "center"
-                }}
-              >
-                <span>{s.title}</span>
-                {s.isRunning ? <span style={{ color: "#34d399", fontSize: "10px" }}>● RUN</span> : null}
-              </div>
-            ))}
-          </div>
-          <button
-            onClick={() => activeProj && sessionsSvc && sessionsSvc.create(activeProj.id, { title: "Arc 极速新会话" })}
+
+          <div
             style={{
-              padding: "8px", borderRadius: "10px", fontSize: "12px", fontWeight: 600,
-              background: "#0ea5e9", color: "#fff", border: "none", cursor: "pointer"
+              display: "flex",
+              gap: "6px",
+              overflowX: "auto",
+              paddingBottom: "4px",
+              flexShrink: 0,
+              scrollbarWidth: "none"
             }}
           >
-            + 新建 Arc 空间对话
+            {projects.map((p) => {
+              const isActive = Boolean(activeProj && activeProj.id === p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => routerSvc && routerSvc.openProject(p.id)}
+                  style={{
+                    flexShrink: 0,
+                    whiteSpace: "nowrap",
+                    padding: "5px 11px",
+                    borderRadius: "999px",
+                    fontSize: "11.5px",
+                    fontWeight: isActive ? 600 : 500,
+                    border: isActive ? "1px solid var(--live-accent, var(--primary))" : "1px solid var(--border)",
+                    background: isActive ? "var(--live-accent-soft, var(--accent))" : "var(--card)",
+                    color: isActive ? "var(--live-accent, var(--foreground))" : "var(--muted-foreground)",
+                    cursor: "pointer"
+                  }}
+                >
+                  {p.name}
+                </button>
+              );
+            })}
+          </div>
+
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="筛选当前空间对话..."
+            style={{
+              width: "100%",
+              minWidth: 0,
+              boxSizing: "border-box",
+              flexShrink: 0,
+              height: "32px",
+              padding: "0 11px",
+              borderRadius: "999px",
+              fontSize: "12px",
+              border: "1px solid var(--border)",
+              background: "var(--background)",
+              color: "var(--foreground)",
+              outline: "none"
+            }}
+          />
+
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: "auto",
+              overflowX: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+              paddingRight: "2px"
+            }}
+          >
+            {sessions.length === 0 ? (
+              <div style={{ padding: "20px 10px", textAlign: "center", fontSize: "12px", color: "var(--muted-foreground)" }}>
+                当前空间暂无匹配对话
+              </div>
+            ) : (
+              sessions.map((s) => {
+                const isCurrent = Boolean(activeSessionId && s.id === activeSessionId);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => routerSvc && routerSvc.openSession(s.projectId, s.id)}
+                    style={{
+                      width: "100%",
+                      minWidth: 0,
+                      boxSizing: "border-box",
+                      textAlign: "left",
+                      padding: "9px 11px",
+                      borderRadius: "12px",
+                      fontSize: "12px",
+                      cursor: "pointer",
+                      border: isCurrent ? "1px solid var(--live-accent, var(--primary))" : "1px solid var(--border)",
+                      background: isCurrent ? "var(--live-accent-soft, var(--accent))" : "var(--card)",
+                      color: "var(--foreground)",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "8px"
+                    }}
+                  >
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+                      {s.title}
+                    </span>
+                    {s.isRunning ? (
+                      <span style={{ flexShrink: 0, width: "7px", height: "7px", borderRadius: "999px", background: "#10b981" }} />
+                    ) : null}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => activeProj && sessionsSvc && sessionsSvc.create(activeProj.id, { title: "新对话" })}
+            style={{
+              flexShrink: 0,
+              width: "100%",
+              padding: "9px 12px",
+              borderRadius: "999px",
+              fontSize: "12px",
+              fontWeight: 600,
+              background: "var(--live-accent, var(--primary))",
+              color: "var(--live-accent-fg, var(--primary-foreground))",
+              border: "none",
+              cursor: "pointer"
+            }}
+          >
+            + 新建空间对话
           </button>
         </aside>
       );
