@@ -654,9 +654,15 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+  scrollbar-width: none;
+}
+
+.cat-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .cat-pill {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1557,10 +1563,17 @@
   align-items: start;
 }
 
+.theme-studio-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .ts-controls-col {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ts-subtab-bar {
@@ -2629,8 +2642,10 @@
 .code-textarea {
   flex: 1;
   min-height: 400px;
-  padding: 16px;
-  border: 0;
+  margin: 10px 12px 12px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   outline: none;
   resize: none;
   background: var(--code-bg);
@@ -3483,6 +3498,32 @@
   .ts-form-grid,
   .ts-color-grid,
   .ts-choice-row-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .ts-subtab-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: var(--radius-lg);
+    padding: 6px;
+  }
+
+  .ts-subtab {
+    padding: 0 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .ts-panel-block {
+    padding: 15px;
+  }
+
+  .ts-36-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .ts-shader-grid {
     grid-template-columns: 1fr;
   }
 

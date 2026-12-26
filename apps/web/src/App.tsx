@@ -1119,8 +1119,9 @@ export function App() {
             <span className="specimen-index">VISUAL THEME &amp; APPEARANCE LAB</span>
             <h1>可视化主题与外观工坊</h1>
             <p>
-              完整承接 Codex Omni 主题中心的双极性配色、5 套壳层布局、顶栏 7 项组件开关、本地图片自动压缩上传与 8 套真 3D
-              WebGL 着色器，所见即所得并一键发布为 <code>.omni-pkg</code>。
+              完整迁入 Codex Omni 全部 36 套主题风格、26 套实时 WebGL 电影动效、7 套壳层拓扑与 12 套工程首页形态、5
+              大区域独立配色、自定义图片/GIF/MP4 壁纸与顶栏 7 项组件开关，所见即所得并一键打包发布为{" "}
+              <code>.omni-pkg</code>。
             </p>
           </section>
           <ThemeStudioPanel
