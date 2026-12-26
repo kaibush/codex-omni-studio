@@ -1,3 +1,4 @@
+import { PreviewViewport } from "./PreviewViewport";
 import { PreviewComposer, PreviewConversation, WorkbenchPreview } from "./WorkbenchPreview";
 import {
   OmniPluginManifestSchema,
@@ -1444,6 +1445,7 @@ export function ThemeStudioPanel({ initialThemeId, initialPolarity, onPublishThe
                 className={`icon-pill-btn ${previewViewport === "desktop" ? "active" : ""}`}
                 onClick={() => setPreviewViewport("desktop")}
                 aria-label="桌面端视口"
+                aria-pressed={previewViewport === "desktop"}
               >
                 <Monitor size={14} />
               </button>
@@ -1452,12 +1454,14 @@ export function ThemeStudioPanel({ initialThemeId, initialPolarity, onPublishThe
                 className={`icon-pill-btn ${previewViewport === "mobile" ? "active" : ""}`}
                 onClick={() => setPreviewViewport("mobile")}
                 aria-label="手机端视口"
+                aria-pressed={previewViewport === "mobile"}
               >
                 <Smartphone size={14} />
               </button>
             </div>
           </div>
 
+          <PreviewViewport device={previewViewport} className="ts-preview-well">
           <div
             className={`ts-stage-viewport ${previewViewport === "mobile" ? "is-mobile" : ""}`}
             style={{
@@ -1584,6 +1588,7 @@ export function ThemeStudioPanel({ initialThemeId, initialPolarity, onPublishThe
               {workbenchOpen && <aside className="ts-workbench" style={{'--sim-surface':cfg.workbenchBg.startsWith('#')?cfg.workbenchBg:activeSurface} as React.CSSProperties}><WorkbenchPreview title="调整工作台布局" onClose={()=>toggleWorkbench(false)}/></aside>}
             </div>
           </div>
+          </PreviewViewport>
 
           <div className="ts-summary-pills">
             <span>基底：{baseTheme.name}</span>

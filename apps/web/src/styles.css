@@ -2423,11 +2423,11 @@
   padding: 12px;
   border: 1px solid var(--hairline);
   overflow: hidden;
-  transition: width 260ms var(--ease-spring);
 }
 
 .ts-stage-viewport.is-mobile {
-  width: min(350px, 100%);
+  width: min(390px, 100%);
+  height: 100%;
   margin: 0 auto;
 }
 
@@ -3198,17 +3198,6 @@
   min-height: 0;
 }
 
-.ide-preview .sim-stage-well.is-mobile-well {
-  justify-content: center;
-  align-items: center;
-  overflow-y: auto;
-}
-
-.ide-preview .sim-host-frame.sim-desktop-frame {
-  flex: 1;
-  min-height: 0;
-}
-
 .ide-preview .sim-body-grid {
   flex: 1;
   min-height: 0;
@@ -3332,14 +3321,39 @@
   font-size: 12px;
 }
 
+.preview-viewport.is-desktop-well {
+  position: relative;
+  overflow: hidden;
+}
+
+.preview-viewport.is-desktop-well > :is(.sim-host-frame, .ts-stage-viewport) {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--desktop-width, 100%);
+  height: var(--desktop-height, 100%);
+  min-height: 0;
+  transform: translate(-50%, -50%) scale(var(--desktop-scale, 1));
+}
+
+.sandbox-modal-card .sim-stage-well.is-desktop-well {
+  height: clamp(440px, calc(100dvh - 235px), 890px);
+}
+
 .sim-stage-well {
-  background: var(--bg);
-  container-type: inline-size;
+  background: var(--surface-2);
+}
+
+.sim-stage-well:has(> .sim-dark) {
+  background: #101114;
 }
 
 .sim-stage-well.is-mobile-well {
   padding: 18px 12px;
+  min-height: 0;
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
 }
 
@@ -3366,6 +3380,7 @@
 }
 
 .sim-host-frame {
+  container-type: inline-size;
   width: 100%;
   background: var(--sim-bg);
   color: var(--sim-ink);
@@ -3376,11 +3391,22 @@
 
 .sim-host-frame.sim-mobile-frame {
   width: min(390px, 100%);
-  min-height: 580px;
+  height: 580px;
+  min-height: 0;
   border-radius: 28px;
   border: 2px solid var(--sim-border);
   overflow: hidden;
   box-shadow: var(--shadow-window);
+}
+
+.sim-mobile-frame .sim-home-stage {
+  min-height: 0;
+  overflow: auto;
+}
+
+.sim-mobile-frame .sim-header-meta,
+.sim-mobile-frame .sim-badge {
+  display: none;
 }
 
 .sim-mobile-bar {
@@ -3393,7 +3419,7 @@
 }
 
 .sim-mobile-bar button {
-  min-height: 36px;
+  min-height: 40px;
   border-radius: var(--radius-pill);
   border: 0;
   background: transparent;
@@ -3412,7 +3438,8 @@
   position: relative;
   flex: 1;
   display: grid;
-  min-height: 410px;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .sim-body-grid.sim-grid-desktop {
@@ -4144,53 +4171,6 @@
   opacity: 0.75;
 }
 
-@container (max-width: 780px) {
-  .sim-topbar-kbd {
-    display: none;
-  }
-  .sim-cmd-metric:first-child {
-    display: none;
-  }
-  .sim-host-frame .sim-body-grid.sim-grid-desktop {
-    grid-template-columns: 165px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .sim-host-frame .sim-body-grid.sim-grid-desktop.sim-no-workbench {
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .sim-host-frame.sim-layout-topbar .sim-body-grid.sim-grid-desktop,
-  .sim-host-frame.sim-layout-dock .sim-body-grid.sim-grid-desktop,
-  .sim-host-frame.sim-layout-zen-focus .sim-body-grid.sim-grid-desktop {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .sim-host-frame.sim-layout-right-rail .sim-body-grid.sim-grid-desktop {
-    grid-template-columns: minmax(0, 1fr) 165px;
-  }
-  .sim-host-frame.sim-layout-right-rail .sim-col-sidebar {
-    order: 2;
-  }
-  .sim-host-frame.sim-layout-right-rail .sim-col-workbench {
-    order: 3;
-  }
-  .sim-host-frame.sim-layout-command-split .sim-body-grid.sim-grid-desktop {
-    grid-template-columns: 165px minmax(0, 1fr);
-  }
-  .sim-host-frame .sim-body-grid.sim-grid-desktop .sim-col-main,
-  .sim-host-frame .sim-body-grid.sim-grid-desktop .sim-col-sidebar {
-    min-height: 0;
-    overflow: hidden;
-  }
-  .sim-host-frame .sim-body-grid.sim-grid-desktop .sim-col-workbench {
-    grid-column: 1 / -1;
-    border-left: 0;
-    border-right: 0;
-    border-top: 1px solid var(--sim-border);
-    max-height: 175px;
-    min-height: 0;
-    overflow: hidden;
-  }
-}
-
 .sim-body-grid.sim-grid-mobile {
   grid-template-columns: 1fr;
 }
@@ -4247,6 +4227,7 @@
 }
 
 .sim-builtin-sidebar {
+  overflow: auto;
   padding: 12px 10px;
   display: flex;
   flex-direction: column;
@@ -4500,14 +4481,15 @@
 .sim-host-frame.sim-pure-3d .sim-body-grid,
 .sim-host-frame.sim-pure-3d .sim-home-stage,
 .sim-host-frame.sim-pure-3d .sim-theme-topbar,
-.sim-host-frame.sim-pure-3d .sim-mobile-bar {
+.sim-host-frame.sim-pure-3d .sim-mobile-bar,
+.sim-host-frame.sim-pure-3d .sim-statusbar,
+.sim-host-frame.sim-pure-3d .sim-command-statusbar {
   display: none !important;
-}
-.sim-host-frame.sim-pure-3d {
-  min-height: 480px;
 }
 .sim-pure-hud {
   position: absolute;
+  width: max-content;
+  max-width: calc(100% - 16px);
   left: 50%;
   bottom: 18px;
   transform: translateX(-50%);
@@ -4527,7 +4509,12 @@
   white-space: nowrap;
   box-shadow: 0 14px 32px -14px rgba(2, 24, 56, 0.55);
 }
+.sim-pure-hud span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .sim-pure-hud button {
+  flex-shrink: 0;
   padding: 5px 12px;
   border-radius: 999px;
   border: 0;
@@ -4780,49 +4767,13 @@
   .ide-pane.mobile-show .code-editor-shell {
     min-height: 360px;
   }
-  .ide-pane.mobile-show .sim-host-frame.sim-desktop-frame {
-    min-height: 480px;
+  .ide-pane.mobile-show .sim-stage-well {
+    flex: none;
+    height: clamp(400px, 65dvh, 720px);
   }
 }
 
-@media (max-width: 900px) {
-  .sim-host-frame .sim-body-grid.sim-grid-desktop {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto;
-  }
-}
-
-@media (max-width: 767px) {
-  /* Prevent iOS Safari auto-zoom on focused form fields */
-  input,
-  select,
-  textarea {
-    font-size: 16px !important;
-  }
-
-  .desktop-nav,
-  .keycap,
-  .brand-sub {
-    display: none;
-  }
-
-  /* Native iOS full-screen sheet for Live Preview Sandbox */
-  .modal-backdrop {
-    padding: 0;
-    align-items: end;
-    overscroll-behavior: contain;
-  }
-
-  .modal-card {
-    width: 100%;
-    max-height: 92dvh;
-    border-radius: 22px 22px 0 0;
-    border-bottom: 0;
-    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-  }
-
+@media (max-width: 767px), (max-height: 520px) {
   .sandbox-modal-backdrop {
     padding: 0;
     align-items: stretch;
@@ -4894,36 +4845,32 @@
   }
 
   .sim-toolbar {
-    display: flex;
-    flex-wrap: nowrap;
-    justify-content: space-between;
+    flex: none;
     gap: 4px;
-    padding: 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .sim-toolbar::-webkit-scrollbar {
-    display: none;
+    padding: 6px;
   }
 
   .sim-toolbar-left,
   .sim-toolbar-right {
+    width: 100%;
     flex-wrap: nowrap;
     gap: 4px;
-    flex-shrink: 0;
   }
 
   .sim-toolbar button {
-    min-height: 38px !important;
-    min-width: auto !important;
-    padding: 0 10px;
+    flex: 1;
+    justify-content: center;
+    min-height: 36px !important;
+    min-width: 0 !important;
+    padding: 0 5px;
+    gap: 4px;
     font-size: 12px;
     white-space: nowrap;
   }
 
-  .sim-viewport-btn {
-    display: none !important;
+  .sim-surface-switch button {
+    padding: 0 6px !important;
+    min-height: 30px !important;
   }
 
   .sim-stage-well,
@@ -4935,83 +4882,58 @@
     flex-direction: column;
   }
 
-  .sim-host-frame,
   .sim-host-frame.sim-mobile-frame {
-    width: 100%;
     flex: 1;
-    min-height: 0;
     border-radius: 0;
     border: 0;
     box-shadow: none;
   }
+}
 
-  .sim-mobile-bar {
-    padding: 6px 8px;
-    gap: 6px;
+@media (max-height: 520px) and (min-width: 630px) {
+  .sandbox-modal-card {
+    padding-block: 4px;
+    gap: 4px;
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  }
+  .sandbox-modal-card .drawer-head {
+    flex-flow: row-reverse nowrap;
+    align-items: center;
+  }
+  .sandbox-top-row .soft-tag { display: none; }
+  .sim-toolbar { flex-wrap: nowrap; padding: 4px; }
+  .sim-toolbar-left, .sim-toolbar-right { width: auto; flex: 1; }
+}
+
+@media (max-width: 767px) {
+  /* Prevent iOS Safari auto-zoom on focused form fields */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
   }
 
-  .sim-mobile-bar button {
-    min-height: 40px;
-    font-size: 12.5px;
-  }
-
-  .sim-body-grid {
-    min-height: 0;
-    flex: 1;
-    overflow: hidden;
-  }
-
-  .sim-col-main,
-  .sim-col-sidebar,
-  .sim-col-workbench {
-    min-height: 0;
-    height: 100%;
-    overflow: hidden;
-  }
-
-  .sim-timeline {
-    min-height: 180px;
-    flex: 1;
-  }
-
-  .sim-timeline-content {
-    padding: 12px;
-    gap: 10px;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .sim-builtin-sidebar,
-  .sim-wb-body {
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .sim-header {
-    padding: 9px 12px;
-    gap: 6px;
-  }
-
-  .sim-header-meta,
-  .sim-badge {
+  .desktop-nav,
+  .keycap,
+  .brand-sub {
     display: none;
   }
 
-  .sim-composer-slot {
-    padding: 8px 10px;
+  /* Native iOS full-screen sheet for Live Preview Sandbox */
+  .modal-backdrop {
+    padding: 0;
+    align-items: end;
+    overscroll-behavior: contain;
   }
 
-  .sim-statusbar {
-    padding: 7px 10px;
-    font-size: 10.5px;
-  }
-
-  .sim-statusbar-inner {
-    gap: 6px;
-  }
-
-  .sim-sb-side {
-    flex-wrap: wrap;
-    gap: 6px;
+  .modal-card {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
   }
 
   .studio-topbar {
@@ -5574,7 +5496,7 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-.sim-host-frame.sim-illustrated:not(.sim-pure-3d) { background: var(--sim-bg); }
+.sim-host-frame.sim-illustrated { background: var(--sim-bg); }
 .sim-host-frame.sim-illustrated:not(.sim-pure-3d) > .sim-shader-canvas { opacity: .68; }
 .sim-host-frame.sim-illustrated .sim-timeline {
   background: transparent;

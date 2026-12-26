@@ -504,11 +504,21 @@ export function SpecimenShaderCanvas({
   return <canvas ref={canvasRef} className={`specimen-gl-canvas ${className}`} aria-hidden="true" />;
 }
 
+// WebKit can repaint just the animated regions when only the SVG fragment
+// changes. Keep the fragment for :target and isolate each decoded resource.
+export function illustrationSrc(file: string, dark: boolean, animate: boolean) {
+  const variant = dark ? (animate ? "night-live" : "night") : (animate ? "live" : "day");
+  return `./${studioArtwork(file)}?variant=${variant}#${variant}`;
+}
+
 export function Illustration({ file, dark, live, className = "" }: {
   file: string; dark: boolean; live: boolean; className?: string;
 }) {
   const reduced = useReducedMotion();
   const [visible, setVisible] = useState(false);
+  const src = illustrationSrc(file, dark, live && visible && !reduced);
+  const [loaded, setLoaded] = useState("");
+  const displayed = loaded || src;
   const ref = useRef<HTMLImageElement>(null);
   useEffect(() => {
     if (!live || reduced || !ref.current) return;
@@ -520,14 +530,20 @@ export function Illustration({ file, dark, live, className = "" }: {
     });
     observer?.observe(ref.current);
     document.addEventListener("visibilitychange", sync);
-    sync();
+    if (!observer) sync();
     return () => {
       observer?.disconnect();
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [live, reduced]);
-  const animate = live && visible && !reduced;
-  const variant = dark ? (animate ? "night-live" : "night") : (animate ? "live" : "day");
-  return <img ref={ref} src={`./${studioArtwork(file)}#${variant}`} className={`specimen-gl-canvas ${className}`}
-    width={1200} height={760} decoding="async" loading="lazy" alt="" />;
+  }, [live, reduced, displayed]);
+
+  // Keep the last complete frame visible until its replacement is ready.
+  const frames = displayed === src ? [src] : [displayed, src];
+  return <>{frames.map(url => (
+    <img key={url} ref={url === displayed ? ref : null} src={url}
+      className={`specimen-gl-canvas ${className}`} width={1200} height={760}
+      style={url === displayed ? undefined : { visibility: "hidden" }}
+      onLoad={url === src ? () => setLoaded(url) : undefined}
+      loading={url !== displayed ? "eager" : "lazy"} alt="" />
+  ))}</>;
 }

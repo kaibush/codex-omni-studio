@@ -1,3 +1,4 @@
+import { PreviewViewport } from "./PreviewViewport";
 import { PreviewComposer, PreviewConversation, WorkbenchPreview } from "./WorkbenchPreview";
 /**
  * 1:1 `OmniKernel` Host Simulator (`LiveKernelSimulator`).
@@ -695,6 +696,7 @@ export function LiveKernelSimulator({
             type="button"
             onClick={() => setViewport((v) => (v === "desktop" ? "mobile" : "desktop"))}
             className="sim-viewport-btn"
+            title={viewport === "desktop" ? "切换到手机预览" : "切换到桌面预览"}
           >
             {viewport === "desktop" ? <Monitor size={13} /> : <Smartphone size={13} />}
             <span className="sim-lbl-full">{viewport === "desktop" ? "桌面宽屏" : "手机 390px"}</span>
@@ -716,7 +718,7 @@ export function LiveKernelSimulator({
         setKernel(null);
         setPluginEnabled(false);
       }}>
-      <div className={`sim-stage-well ${viewport === "mobile" ? "is-mobile-well" : ""}`}>
+      <PreviewViewport device={viewport} className="sim-stage-well">
         <div
           ref={hostFrameRef}
           className={`sim-host-frame ${isDark ? "sim-dark" : "sim-light"} ${
@@ -1187,7 +1189,7 @@ export function LiveKernelSimulator({
             </div>
           ) : null}
         </div>
-      </div>
+      </PreviewViewport>
       </PreviewBoundary>
     </div>
   );

@@ -47,17 +47,5 @@
   .sim-header .sim-shader-tag,.sim-header .sim-meta-ver,.sim-header .sim-badge,.sample-actions span:nth-child(3n+1):not(:first-child) {display:none}
 }
 @container (max-width: 285px) { .sample-actions span:nth-child(2){display:none} }
-@media(min-width:768px){
-  .sandbox-modal-card .sim-host-frame.sim-desktop-frame {height:clamp(440px,calc(100dvh - 235px),890px);min-height:0}
-  .sandbox-modal-card .sim-body-grid {min-height:0}
-  .sim-grid-desktop .sim-builtin-sidebar {overflow:auto}
-}
-@container (min-width:781px){
-  .sim-host-frame.sim-layout-left-rail .sim-body-grid.sim-grid-desktop:not(.sim-no-workbench) {grid-template-columns:clamp(145px,16%,218px) minmax(0,1fr) clamp(238px,24%,340px)}
-  .sim-host-frame.sim-layout-zen-focus .sim-body-grid.sim-grid-desktop:not(.sim-no-workbench) {grid-template-columns:minmax(0,1fr) 245px}
-}
-@container (max-width:780px){
-  .sim-host-frame .sim-body-grid.sim-grid-desktop .sim-col-workbench {position:absolute; inset:0 0 0 auto; width:min(315px,100%); z-index:7; max-height:none;box-shadow:-10px 0 28px #0001; background:var(--sim-surface)}
-  .sim-host-frame .sim-body-grid.sim-grid-desktop .sim-col-sidebar {width:min(142px,100%)}
-  .sim-host-frame.sim-layout-left-rail .sim-body-grid.sim-grid-desktop {grid-template-columns:min(142px,30%) minmax(0,1fr)}
-}
+.sim-host-frame.sim-layout-left-rail .sim-body-grid.sim-grid-desktop:not(.sim-no-workbench) {grid-template-columns:clamp(145px,16%,218px) minmax(0,1fr) clamp(238px,24%,340px)}
+.sim-host-frame.sim-layout-zen-focus .sim-body-grid.sim-grid-desktop:not(.sim-no-workbench) {grid-template-columns:minmax(0,1fr) 245px}
