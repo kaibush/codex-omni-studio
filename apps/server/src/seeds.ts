@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
 import {
   type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
 import {
-  ALL_36_OMNI_THEMES,
+  POSTCARDS,
+  STUDIO_PRESETS,
+  RETIRED_PRESETS,
+  postcardTokens,
   FRAG_3D_ALPINE_CATHEDRAL,
   FRAG_3D_CYBER_MEGACITY,
   FRAG_3D_GLACIER_RECON
@@ -505,265 +509,6 @@ export default defineClientPlugin({
   {
     manifest: {
       schemaVersion: 3,
-      id: "official.glacier-cyber-3d-suite",
-      name: "冰原行者 · 真 3D 电影视效主题包",
-      enName: "Glacier Recon 3D Cinema Theme",
-      version: "2.3.0",
-      kind: "theme",
-      author: "Omni Core Team",
-      description:
-        "重制版明亮极地 3D 大片：Simplex 折面冰晶峡谷、六轮装甲探测车、全息 LiDAR 扫描波与极光冰巨星。默认通透晴空极昼（非暗黑风），冰晶蓝调极暮为副极性，全玻璃悬浮面板。",
-      engines: { codexOmni: ">=0.1.22" },
-      activationEvents: ["onStartup"],
-      inject: [],
-      optionalInject: ["omni.theme"],
-      provides: [],
-      overrides: [],
-      permissions: ["ui:theme"],
-      entrypoints: { client: "dist/client.mjs" },
-      contributes: {
-        regions: [],
-        statusbar: [],
-        views: [],
-        commands: [],
-        menus: {},
-        aiTools: [],
-        themes: [
-          {
-            id: "plugin-glacier-3d",
-            name: "冰原行者 · 3D",
-            enName: "Glacier Recon 3D",
-            category: "glass",
-            badge: "3D 电影级",
-            layoutMode: "left-rail",
-            homeStyle: "aurora",
-            chatStyle: "architectural",
-            headerPreset: "adaptive",
-            scene: "plugin-shader-glacier-3d",
-            description: "明亮极地冰晶峡谷 + 六轮装甲探测车 + 玻璃悬浮工作台",
-            layoutHint: "冰晶玻璃左栏 · 悬浮毛玻璃对话舱",
-            liveFxLabel: "实时 3D 冰川 / LiDAR 扫描",
-            themeColorLight: "#7cc8f8",
-            themeColorDark: "#1f5f99",
-            preview: {
-              canvas: "#7cc8f8",
-              surface: "#eef8ff",
-              sidebar: "#d8efff",
-              accent: "#0284c7",
-              accentSoft: "rgba(2,132,199,0.14)",
-              text: "#0a2a4a",
-              border: "rgba(2,132,199,0.24)",
-              isDarkBias: false
-            },
-            layoutConfig: {
-              sidebarSurface: "glass",
-              sidebarDensity: "comfortable",
-              headerSurface: "floating-glass",
-              workbenchSurface: "glass",
-              workbenchTabStyle: "pill",
-              chatWidth: "standard",
-              composerStyle: "floating",
-              execRailStyle: "glass-pill",
-              settingsSurface: "glass",
-              sceneIntensity: "vivid",
-              canvasBg: "theme-auto",
-              sidebarBg: "theme-auto",
-              headerBg: "theme-auto",
-              workbenchBg: "theme-auto",
-              composerBg: "theme-auto"
-            },
-            tokens: {
-              light: {
-                "--background": "#bfe3fb",
-                "--foreground": "#0b2540",
-                "--card": "rgba(240, 249, 255, 0.58)",
-                "--card-foreground": "#0b2540",
-                "--popover": "rgba(245, 251, 255, 0.94)",
-                "--popover-foreground": "#0b2540",
-                "--primary": "#0284c7",
-                "--primary-foreground": "#ffffff",
-                "--secondary": "#dff2ff",
-                "--secondary-foreground": "#0c3b66",
-                "--muted": "#d9efff",
-                "--muted-foreground": "#38658c",
-                "--accent": "#cfefff",
-                "--accent-foreground": "#075985",
-                "--border": "rgba(2, 132, 199, 0.24)",
-                "--input": "rgba(2, 132, 199, 0.30)",
-                "--ring": "#0ea5e9",
-                "--sidebar": "#d6efff",
-                "--sidebar-foreground": "#0b2540",
-                "--sidebar-primary": "#0284c7",
-                "--sidebar-primary-foreground": "#ffffff",
-                "--sidebar-accent": "#bfe7ff",
-                "--sidebar-accent-foreground": "#075985",
-                "--sidebar-border": "rgba(2, 132, 199, 0.22)",
-                "--studio-canvas": "rgba(207, 233, 253, 0.28)",
-                "--studio-surface": "rgba(240, 249, 255, 0.56)",
-                "--studio-user-bg": "rgba(224, 244, 255, 0.76)",
-                "--studio-user-border": "rgba(2, 132, 199, 0.28)",
-                "--live-accent": "#0284c7",
-                "--live-accent-fg": "#ffffff",
-                "--live-accent-soft": "rgba(2, 132, 199, 0.14)",
-                "--live-accent-border": "rgba(2, 132, 199, 0.38)"
-              },
-              dark: {
-                "--background": "#1d568c",
-                "--foreground": "#eaf7ff",
-                "--card": "rgba(26, 74, 124, 0.56)",
-                "--card-foreground": "#eaf7ff",
-                "--popover": "rgba(23, 65, 111, 0.92)",
-                "--popover-foreground": "#eaf7ff",
-                "--primary": "#38bdf8",
-                "--primary-foreground": "#06243f",
-                "--secondary": "#235f96",
-                "--secondary-foreground": "#eaf7ff",
-                "--muted": "#225887",
-                "--muted-foreground": "#b6defc",
-                "--accent": "#2c6da8",
-                "--accent-foreground": "#ffffff",
-                "--border": "rgba(125, 211, 252, 0.28)",
-                "--input": "rgba(125, 211, 252, 0.36)",
-                "--ring": "#38bdf8",
-                "--sidebar": "#174670",
-                "--sidebar-foreground": "#eaf7ff",
-                "--sidebar-primary": "#38bdf8",
-                "--sidebar-primary-foreground": "#06243f",
-                "--sidebar-accent": "#246096",
-                "--sidebar-accent-foreground": "#ffffff",
-                "--sidebar-border": "rgba(125, 211, 252, 0.24)",
-                "--studio-canvas": "rgba(31, 91, 146, 0.22)",
-                "--studio-surface": "rgba(26, 74, 124, 0.54)",
-                "--studio-user-bg": "rgba(40, 105, 159, 0.76)",
-                "--studio-user-border": "rgba(125, 211, 252, 0.30)",
-                "--live-accent": "#38bdf8",
-                "--live-accent-fg": "#06243f",
-                "--live-accent-soft": "rgba(56, 189, 248, 0.20)",
-                "--live-accent-border": "rgba(56, 189, 248, 0.42)"
-              }
-            },
-            customCss: `
-/* 冰原行者 2.2 · 极地冰晶玻璃外壳（仅作用于本主题） */
-html[data-ui-theme="plugin-glacier-3d"] #root {
-  position: relative;
-  z-index: 1;
-}
-@media (max-width: 767px) {
-  html[data-ui-theme="plugin-glacier-3d"] #root {
-    position: fixed;
-  }
-}
-html[data-ui-theme="plugin-glacier-3d"] body {
-  background: linear-gradient(180deg, #0c5cb5 0%, #7cc8f8 45%, #dff3ff 100%);
-}
-html.dark[data-ui-theme="plugin-glacier-3d"] body {
-  background: linear-gradient(180deg, #10427d 0%, #2f7bb8 55%, #4aa4dc 100%);
-}
-
-/* 覆盖宿主「动态场景强制 93% 不透明 + 禁用毛玻璃」的兜底规则，恢复通透冰晶玻璃面板 */
-html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-sidebar {
-  background: rgba(228, 245, 255, 0.62) !important;
-  border-right: 1px solid rgba(2, 132, 199, 0.22) !important;
-  backdrop-filter: blur(14px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
-}
-html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-sidebar {
-  background: rgba(16, 62, 106, 0.56) !important;
-  border-right-color: rgba(125, 211, 252, 0.24) !important;
-}
-
-html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-header {
-  background: rgba(244, 251, 255, 0.66) !important;
-  border: 1px solid rgba(255, 255, 255, 0.55) !important;
-  box-shadow: 0 10px 30px -18px rgba(2, 60, 120, 0.35), inset 0 1px 0 rgba(255,255,255,0.6) !important;
-  backdrop-filter: blur(14px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
-}
-html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-header {
-  background: rgba(20, 72, 118, 0.60) !important;
-  border-color: rgba(125, 211, 252, 0.28) !important;
-}
-
-html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .live-workbench-panel {
-  background: rgba(232, 246, 255, 0.74) !important;
-  border-left: 1px solid rgba(2, 132, 199, 0.22) !important;
-  backdrop-filter: blur(14px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
-}
-html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .live-workbench-panel {
-  background: rgba(16, 60, 104, 0.68) !important;
-  border-left-color: rgba(125, 211, 252, 0.24) !important;
-}
-
-html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .composer-shell {
-  background: rgba(246, 252, 255, 0.82) !important;
-  border: 1px solid rgba(2, 132, 199, 0.26) !important;
-  box-shadow: 0 18px 38px -22px rgba(2, 60, 120, 0.38), inset 0 1px 0 rgba(255,255,255,0.7) !important;
-}
-html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .composer-shell {
-  background: rgba(18, 66, 110, 0.80) !important;
-  border-color: rgba(125, 211, 252, 0.32) !important;
-}
-
-/* 低功耗模式（宿主 eco tier / 软件 WebGL）下移除 backdrop-filter 但保留通透渐变填充 */
-html[data-ui-theme="plugin-glacier-3d"][data-omni-perf-tier="eco"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-sidebar,
-html[data-ui-theme="plugin-glacier-3d"][data-omni-perf-tier="eco"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-header {
-  background: rgba(226, 244, 255, 0.86) !important;
-}
-html.dark[data-ui-theme="plugin-glacier-3d"][data-omni-perf-tier="eco"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-sidebar,
-html.dark[data-ui-theme="plugin-glacier-3d"][data-omni-perf-tier="eco"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-header {
-  background: rgba(18, 66, 110, 0.84) !important;
-}
-
-/* 首页与对话区玻璃卡片在动态背景下的通透度增强 */
-html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .bg-card,
-html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .bg-card\/75 {
-  background-color: color-mix(in srgb, var(--card) 78%, transparent) !important;
-  border-color: rgba(255, 255, 255, 0.48) !important;
-}
-html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .bg-card,
-html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .bg-card\/75 {
-  border-color: rgba(125, 211, 252, 0.28) !important;
-}
-
-/* 首页/空态大字在明亮冰雪上的可读性 */
-html[data-ui-theme="plugin-glacier-3d"] .empty-stage-title,
-html[data-ui-theme="plugin-glacier-3d"] .home-hero-title {
-  text-shadow: 0 2px 18px rgba(255, 255, 255, 0.65);
-}
-html.dark[data-ui-theme="plugin-glacier-3d"] .empty-stage-title,
-html.dark[data-ui-theme="plugin-glacier-3d"] .home-hero-title {
-  text-shadow: 0 2px 18px rgba(6, 40, 80, 0.55);
-}
-`
-          }
-        ],
-        shaders: [
-          {
-            id: "plugin-shader-glacier-3d",
-            name: "冰原极光扫描 · 3D",
-            enName: "Glacier Aurora Recon 3D",
-            category: "scifi",
-            swatch: ["#0c5cb5", "#7cc8f8"],
-            is3D: true,
-            includeCommon: true,
-            fragmentShader: FRAG_3D_GLACIER_RECON
-          }
-        ],
-        configuration: []
-      },
-      marketplace: {
-        category: "theme-shader",
-        tags: ["3D着色器", "明亮冰川", "极光冰巨星", "玻璃拟态"],
-        screenshots: [],
-        previewPreset: "workspace-chat"
-      }
-    },
-    clientTsx: DECLARATIVE_THEME_CLIENT
-  },
-  {
-    manifest: {
-      schemaVersion: 3,
       id: "official.cyber-megacity-3d",
       name: "赛博深城 2049 · 真 3D 摩天峡谷",
       enName: "Cyber Megacity 3D Theme",
@@ -1007,20 +752,16 @@ html.dark[data-ui-theme="plugin-glacier-3d"] .home-hero-title {
   }
 ];
 
-/**
- * All 35 official Codex Omni theme suites (every theme beyond the 1 built-in fallback `studio`)
- * packaged as standalone, signed `.omni-pkg` packages in Studio Marketplace so `codex-omni`
- * stays microkernel-lean and users can install, manage, or delete any theme on demand.
- */
-export const OFFICIAL_THEME_CATALOG_PACKAGES: SeedPluginTemplate[] = ALL_36_OMNI_THEMES.filter(
-  (t) => t.id !== "studio"
-).map((theme) => ({
+/** The glacier package keeps its installed ID and its 3D scene as an opt-in alternative. */
+const catalog: SeedPluginTemplate[] = STUDIO_PRESETS.filter(
+  theme => theme.id !== "studio" && !RETIRED_PRESETS.has(theme.id)
+).map(theme => ({
   manifest: {
     schemaVersion: 3,
-    id: `official.theme.${theme.id}`,
-    name: `${theme.name} · 官方主题包`,
+    id: theme.id === "plugin-glacier-3d" ? "official.glacier-cyber-3d-suite" : `official.theme.${theme.id}`,
+    name: POSTCARDS.includes(theme) ? theme.name : `${theme.name} · 官方主题包`,
     enName: theme.enName,
-    version: "1.0.0",
+    version: theme.id === "plugin-glacier-3d" ? "3.0.0" : "1.0.0",
     kind: "theme",
     author: "Omni Core Team",
     description: `${theme.description}（${theme.layoutHint}）`,
@@ -1060,10 +801,13 @@ export const OFFICIAL_THEME_CATALOG_PACKAGES: SeedPluginTemplate[] = ALL_36_OMNI
           themeColorLight: theme.themeColorLight,
           themeColorDark: theme.themeColorDark,
           preview: theme.preview,
-          tokens: { light: {}, dark: {} }
+          tokens: postcardTokens(theme.id) ?? { light: {}, dark: {} }
         }
       ],
-      shaders: [],
+      shaders: theme.id === "plugin-glacier-3d" ? [{
+        id: "plugin-shader-glacier-3d", name: "冰原 · 三维远征", category: "nature", is3D: true,
+        swatch: ["#0c5cb5", "#7cc8f8"], includeCommon: true, fragmentShader: FRAG_3D_GLACIER_RECON
+      }] : [],
       configuration: []
     },
     marketplace: {
@@ -1073,10 +817,13 @@ export const OFFICIAL_THEME_CATALOG_PACKAGES: SeedPluginTemplate[] = ALL_36_OMNI
       previewPreset: "workspace-chat"
     }
   },
-  clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
-
-// Declarative official theme package: mounted cleanly by Codex Omni PluginHostProvider
-export default defineClientPlugin({
-  activate() {}
-});`
+  clientTsx: DECLARATIVE_THEME_CLIENT
 }));
+
+const glacier = catalog.find(seed => seed.manifest.id === "official.glacier-cyber-3d-suite")!;
+export const OFFICIAL_THEME_CATALOG_PACKAGES = catalog.filter(seed => seed !== glacier);
+glacier.clientTsx = readFileSync(new URL("../plugins/glacier.tsx", import.meta.url), "utf8");
+glacier.manifest.entrypoints = { client: "dist/client.mjs" };
+glacier.manifest.permissions.push("ui:regions:override");
+glacier.manifest.contributes.regions.push({ region: "theme.explore:plugin-glacier-3d", mode: "replace" });
+OFFICIAL_SEED_PLUGINS.push(glacier);

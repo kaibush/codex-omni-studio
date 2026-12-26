@@ -1,3 +1,4 @@
+import { RETIRED_PRESETS } from "@codex-omni/plugin-sdk/studio";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -237,7 +238,7 @@ export class StudioDatabaseStore {
       }
     }
 
-    // Seed all 35 official theme suites into the Marketplace Registry (no IDE workspace clutter)
+    // Declarative themes do not need their own IDE workspaces.
     for (const themePkg of OFFICIAL_THEME_CATALOG_PACKAGES) {
       const existingVersion = this.db
         .prepare("SELECT 1 FROM marketplace_versions WHERE package_id = ? AND version = ?")
@@ -337,6 +338,8 @@ export class StudioDatabaseStore {
     const cat = filter?.category?.trim() ?? "";
 
     return rows
+      .filter(row => row.owner_user_id != null || !String(row.id).startsWith("official.theme.") ||
+        !RETIRED_PRESETS.has(String(row.id).slice("official.theme.".length)))
       .map((row) => this.rowToSummary(row))
       .filter((item) => {
         if (cat && cat !== "all" && item.category !== cat) return false;

@@ -5563,3 +5563,23 @@
     grid-column: 1 / -1;
   }
 }
+
+.mini-idx-art { border-radius: 6px; object-fit: cover; }
+.ts-mini-wire.ts-mini-art { width: 100%; object-fit: cover; padding: 0; }
+.sim-explore-action { position: absolute; z-index: 12; right: 12px; bottom: 66px; }
+.sim-pure-3d .sim-explore-action { bottom: 12px; }
+.sim-illustrated .sim-shader-canvas { object-fit: cover; }
+.sim-host-frame.sim-illustrated :is(.sim-col-sidebar,.sim-col-workbench,.sim-header,.sim-home-composer,.sim-home-proj-chip) {
+  background: color-mix(in srgb, var(--sim-surface) 91%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.sim-host-frame.sim-illustrated :is(.sim-msg-ai,.sim-exec-rail) {
+  background: color-mix(in srgb,var(--sim-surface) 93%, transparent);
+}
+
+@media (max-width: 640px) {
+  .motion-toggle-pill { min-height: 40px; padding-inline: 14px; }
+  .market-hero { padding-block: 20px; }
+  .mini-idx-row { min-height: 44px; }
+}

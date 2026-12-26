@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ALL_36_OMNI_THEMES } from "@codex-omni/plugin-sdk/studio";
+import { STUDIO_PRESETS } from "@codex-omni/plugin-sdk/studio";
 import { buildFullThemeArtifacts, configFromBuiltinTheme } from "./ThemeStudioPanel";
 
 describe("Studio theme export", () => {
   it("exports all presets with scoped CSS and no startup changes to host preferences", () => {
-    for (const preset of ALL_36_OMNI_THEMES) {
+    for (const preset of STUDIO_PRESETS) {
       const cfg = configFromBuiltinTheme(preset);
       cfg.mobileViewMode = "dropdown";
       cfg.workbenchDensity = "compact";

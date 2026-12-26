@@ -31,7 +31,7 @@ export interface OmniBuiltinThemePreset {
 }
 
 export const OMNI_THEME_CATEGORIES = [
-  { id: "all", label: "全部 36" },
+  { id: "all", label: "全部" },
   { id: "spatial", label: "空间布局" },
   { id: "glass", label: "流光拟态" },
   { id: "scifi", label: "赛博科幻" },

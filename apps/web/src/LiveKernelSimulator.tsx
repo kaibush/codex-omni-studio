@@ -21,7 +21,7 @@ import {
   type OmniWorkbenchViewSpec
 } from "@codex-omni/plugin-sdk";
 import {
-  ALL_26_FRAGMENT_SHADERS
+  illustrationFile, ALL_26_FRAGMENT_SHADERS
 } from "@codex-omni/plugin-sdk/studio";
 import {
   Activity,
@@ -51,7 +51,7 @@ import {
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { loadCompiledClientPluginModule } from "./runtime-loader";
-import { defaultLiveAnimation, SpecimenShaderCanvas } from "./SpecimenStage";
+import { defaultLiveAnimation, Illustration, isSoftwareWebGL, useReducedMotion, SpecimenShaderCanvas } from "./SpecimenStage";
 
 class PreviewBoundary extends React.Component<{
   children: React.ReactNode;
@@ -510,11 +510,14 @@ export function LiveKernelSimulator({
   const effectiveTheme = pluginEnabled && !runtimeError ? (customTheme ?? declarativeTheme) : null;
   const themePreview = effectiveTheme?.preview ?? null;
   const themeSceneId = effectiveTheme?.scene ?? "";
-  const effectiveShaderGlsl = runtimeError ? "" :
+  const art = illustrationFile(effectiveTheme?.layoutConfig?.canvasBgMedia);
+  const reduced = useReducedMotion();
+  const Explore = effectiveTheme && kernel?.regions.resolveRegion(`theme.explore:${effectiveTheme.id}`).component;
+  const effectiveShaderGlsl = runtimeError || art ? "" :
     (shaderGlsl ?? "").trim() ||
     manifest.contributes.shaders?.[0]?.fragmentShader?.trim() ||
     (themeSceneId && themeSceneId !== "none" ? (ALL_26_FRAGMENT_SHADERS[themeSceneId] ?? "") : "");
-  const hasShaders = Boolean(effectiveShaderGlsl);
+  const hasShaders = Boolean(effectiveShaderGlsl || art);
 
   const sidebarDesc = kernel?.regions.resolveRegion("shell.sidebar");
   const composerDesc = kernel?.regions.resolveRegion("shell.composer");
@@ -685,7 +688,7 @@ export function LiveKernelSimulator({
               onClick={() => setLiveAnim((v) => !v)}
               className={liveAnim ? "active" : ""}
               aria-pressed={liveAnim}
-              title={liveAnim ? "切换为静态省电帧" : "开启动态着色器预览"}
+              title={liveAnim ? "切换为静态省电帧" : "开启动效"}
             >
               {liveAnim ? <Pause size={13} /> : <Play size={13} />}
               <span className="sim-lbl-full">{liveAnim ? "动态中" : "静态帧"}</span>
@@ -698,10 +701,10 @@ export function LiveKernelSimulator({
               onClick={() => setPureScene((v) => !v)}
               className={pureScene ? "active" : ""}
               aria-pressed={pureScene}
-              title="隐藏所有界面卡片，全幅欣赏纯 3D 电影场景"
+              title="隐藏所有界面卡片，查看完整场景"
             >
               <Sparkles size={13} />
-              <span className="sim-lbl-full">{pureScene ? "退出纯享" : "纯享 3D"}</span>
+              <span className="sim-lbl-full">{pureScene ? "退出纯享" : "看场景"}</span>
               <span className="sim-lbl-short">{pureScene ? "界面" : "纯享"}</span>
             </button>
           ) : null}
@@ -741,10 +744,12 @@ export function LiveKernelSimulator({
           className={`sim-host-frame ${isDark ? "sim-dark" : "sim-light"} ${
             viewport === "mobile" ? "sim-mobile-frame" : "sim-desktop-frame"
           } sim-layout-${layoutMode} sim-chat-${chatStyle} sim-home-${homeStyle} ${scopeClass} ${
-            pluginEnabled && effectiveShaderGlsl ? "sim-has-3d-bg" : ""
-          } ${pureScene ? "sim-pure-3d" : ""}`}
+            pluginEnabled && hasShaders ? "sim-has-3d-bg" : ""
+          } ${art ? "sim-illustrated" : ""} ${pureScene ? "sim-pure-3d" : ""}`}
           style={simStyleVars}
         >
+          {art && <Illustration file={art} live={liveAnim} dark={isDark} className="sim-shader-canvas" />}
+          {Explore && <div className="sim-explore-action"><Explore embedded isDark={isDark} lowPower={isSoftwareWebGL()} reducedMotion={reduced} /></div>}
           {pluginEnabled && effectiveShaderGlsl ? (
             <SpecimenShaderCanvas
               className="sim-shader-canvas"
@@ -985,7 +990,7 @@ export function LiveKernelSimulator({
                         {pluginEnabled && hasShaders ? (
                           <span className="sim-shader-tag">
                             <Sparkles size={11} aria-hidden="true" />
-                            <span>GLSL 3D</span>
+                            <span>{art ? "插画" : "GLSL 3D"}</span>
                           </span>
                         ) : null}
                         {viewport === "desktop" ? (
@@ -1278,9 +1283,9 @@ export function LiveKernelSimulator({
               ) : null}
             </>
           )}
-          {pureScene && pluginEnabled && effectiveShaderGlsl ? (
+          {pureScene && pluginEnabled && hasShaders ? (
             <div className="sim-pure-hud">
-              <span>{effectiveTheme?.name ?? manifest.name} · 纯 3D 视效</span>
+              <span>{effectiveTheme?.name ?? manifest.name} · 场景预览</span>
               <button type="button" onClick={() => setPureScene(false)}>
                 恢复界面预览
               </button>

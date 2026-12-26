@@ -481,6 +481,8 @@ export function SpecimenShaderCanvas({
   if (useStaticImg) {
     return bakedSrc ? (
       <img
+        width={bakeW}
+        height={bakeH}
         src={bakedSrc}
         loading="lazy"
         onError={() => setMissingPoster(poster)}
@@ -499,4 +501,32 @@ export function SpecimenShaderCanvas({
   }
 
   return <canvas ref={canvasRef} className={`specimen-gl-canvas ${className}`} aria-hidden="true" />;
+}
+
+export function Illustration({ file, dark, live, className = "" }: {
+  file: string; dark: boolean; live: boolean; className?: string;
+}) {
+  const reduced = useReducedMotion();
+  const [visible, setVisible] = useState(false);
+  const ref = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (!live || reduced || !ref.current) return;
+    let inView = true;
+    const sync = () => setVisible(!document.hidden && inView);
+    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
+      inView = Boolean(entries[0]?.isIntersecting);
+      sync();
+    });
+    observer?.observe(ref.current);
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [live, reduced]);
+  const animate = live && visible && !reduced;
+  const variant = dark ? (animate ? "night-live" : "night") : (animate ? "live" : "day");
+  return <img ref={ref} src={`./${file}#${variant}`} className={`specimen-gl-canvas ${className}`}
+    width={1200} height={760} decoding="async" loading="lazy" alt="" />;
 }

@@ -3,7 +3,7 @@ import {
   type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
 import {
-  OFFICIAL_3D_SHADERS_CATALOG
+  POSTCARDS, illustrationFile, STUDIO_PRESETS, OFFICIAL_3D_SHADERS_CATALOG
 } from "@codex-omni/plugin-sdk/studio";
 import {
   AlertTriangle,
@@ -45,7 +45,7 @@ import {
 } from "./AuthPanel";
 import { CodeEditor } from "./CodeEditor";
 import { LiveKernelSimulator } from "./LiveKernelSimulator";
-import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, SpecimenShaderCanvas } from "./SpecimenStage";
+import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, Illustration, SpecimenShaderCanvas } from "./SpecimenStage";
 import { ThemeStudioPanel } from "./ThemeStudioPanel";
 
 type MainNavTab = "marketplace" | "themes" | "studio" | "spec";
@@ -108,8 +108,8 @@ const WORKSPACE_TEMPLATES = [
   {
     id: "theme-3d-shader",
     tag: "3D GLSL",
-    label: "冰原行者 · 真 3D 电影着色器主题",
-    desc: "含完整光线步进 GLSL 着色器与亮/暗双极性配色令牌"
+    label: "冰原行者 · 六轮探测车",
+    desc: "极简工作台，附驾驶模式与可选三维冰原着色器"
   },
   {
     id: "megacity-3d-theme",
@@ -120,7 +120,7 @@ const WORKSPACE_TEMPLATES = [
   {
     id: "alpine-3d-theme",
     tag: "NATURE 3D",
-    label: "雪峰云海 · 高原圣殿 3D 主题",
+    label: "雪峰云海 · 高原圣殿 视觉主题",
     desc: "高海拔 3D 雪峰与云海自然着色器，亮色通透友好"
   },
   {
@@ -133,7 +133,7 @@ const WORKSPACE_TEMPLATES = [
 
 const MARKET_CATEGORIES = [
   { id: "all", label: "全部" },
-  { id: "theme-shader", label: "3D 主题" },
+  { id: "theme-shader", label: "视觉主题" },
   { id: "layout-sidebar", label: "侧栏壳层" },
   { id: "statusbar-widget", label: "状态栏" },
   { id: "workbench-tool", label: "工作台" },
@@ -141,7 +141,7 @@ const MARKET_CATEGORIES = [
 ];
 
 const CATEGORY_LABELS: Record<string, string> = {
-  "theme-shader": "3D 主题",
+  "theme-shader": "视觉主题",
   "layout-sidebar": "侧栏壳层",
   "statusbar-widget": "状态栏",
   "workbench-tool": "工作台",
@@ -236,12 +236,15 @@ function PackageArtPreview({
   highRes?: boolean;
   forceLive?: boolean | undefined;
 }) {
+  const art = illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia);
+  if (art) return <Illustration file={art} live={Boolean(highRes && forceLive)} dark={isDark} />;
   // Real 3D WebGL Shader Themes (grid cards use instant cached baked posters for 60fps scrolling)
   if ((pkg.kind === "theme" || pkg.category === "theme-shader") && pkg.manifest.contributes.shaders.length > 0) {
     return (
       <SpecimenShaderCanvas
         glslSource={resolvePackageShader(pkg)}
         isDark={isDark}
+        trackPointer={highRes}
         highRes={highRes}
         staticMode={!highRes}
         forceLive={forceLive}
@@ -617,7 +620,6 @@ export function App() {
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
   const [featuredIdx, setFeaturedIdx] = useState(0);
-  const [stagePointer, setStagePointer] = useState({ x: 0.5, y: 0.5 });
   const [stageLive, setStageLive] = useState<boolean>(() => defaultLiveAnimation());
   const [detailLive, setDetailLive] = useState<boolean>(() => defaultLiveAnimation());
   const [toyShaderIdx, setToyShaderIdx] = useState(0);
@@ -748,6 +750,7 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      if (target?.closest("dialog[open]")) return;
       const isEditing =
         target?.tagName === "INPUT" ||
         target?.tagName === "TEXTAREA" ||
@@ -915,7 +918,12 @@ export function App() {
 
   const orderedPackages = useMemo(() => {
     const copy = [...packages];
+    const rank = (pkg: MarketplacePackageDto) => {
+      const index = POSTCARDS.findIndex(t => t.id === pkg.manifest.contributes.themes[0]?.id);
+      return index < 0 ? POSTCARDS.length : index;
+    };
     copy.sort((a, b) => {
+      if (rank(a) !== rank(b)) return rank(a) - rank(b);
       const a3d = a.manifest.contributes.shaders.length > 0 ? 1 : 0;
       const b3d = b.manifest.contributes.shaders.length > 0 ? 1 : 0;
       return b3d - a3d;
@@ -1426,7 +1434,7 @@ export function App() {
             <div className="market-hero-copy">
               <h1 className="masthead-title">插件与视觉主题市场</h1>
               <p className="masthead-lead">
-                精选 36 套主题、25 套实时 WebGL 动效与全栈扩展，支持沙箱预览与一键导出 <code>.omni-pkg</code>。
+                探索插画主题、实时场景与工作台插件，支持在线体验和导出 <code>.omni-pkg</code>。
               </p>
             </div>
 
@@ -1473,23 +1481,8 @@ export function App() {
           {/* Single Concentric Featured Showcase Card */}
           {featuredPkg ? (
             <section className="opening-plate" aria-label="精选推荐">
-              <div
-                className="plate-visual-col"
-                onPointerMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setStagePointer({
-                    x: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
-                    y: Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / Math.max(1, rect.height)))
-                  });
-                }}
-              >
-                <SpecimenShaderCanvas
-                  glslSource={resolvePackageShader(featuredPkg)}
-                  isDark={polarity === "dark"}
-                  pointer={stagePointer}
-                  highRes
-                  forceLive={stageLive}
-                />
+              <div className="plate-visual-col">
+                <PackageArtPreview pkg={featuredPkg} isDark={polarity === "dark"} highRes forceLive={stageLive && !previewPkg && !detailPkg} />
                 <button
                   type="button"
                   className="motion-toggle-pill"
@@ -1539,7 +1532,10 @@ export function App() {
                       onClick={() => setFeaturedIdx(idx)}
                       className={`mini-idx-row ${featuredPkg.id === pkg.id ? "active" : ""}`}
                     >
-                      <span className="mini-idx-dot" aria-hidden="true" />
+                      {illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia) ? (
+                        <img width="44" height="28" className="mini-idx-art" alt=""
+                          src={`./${illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia)}${polarity === "dark" ? "#night" : ""}`} />
+                      ) : <span className="mini-idx-dot" aria-hidden="true" />}
                       <span className="mini-idx-name">{pkg.name}</span>
                       <ArrowUpRight size={13} className="mini-idx-arrow" aria-hidden="true" />
                     </button>
@@ -1632,7 +1628,7 @@ export function App() {
                     </span>
                     <div className="create-card-copy">
                       <strong>定制你的专属主题</strong>
-                      <span>自由组合 36 套基底配色、25 套 WebGL 动效与壳层布局，一键发布到市场。</span>
+                      <span>自由组合 {STUDIO_PRESETS.length} 套配色、25 套动效与工作台布局，一键发布到市场。</span>
                     </div>
                     <span className="create-card-foot">
                       打开主题工坊 <ArrowUpRight size={14} aria-hidden="true" />
@@ -1716,7 +1712,7 @@ export function App() {
             <span className="specimen-index">主题与外观工坊</span>
             <h1>可视化主题与外观工坊</h1>
             <p>
-              集成 Codex Omni 全部 36 套主题风格、25 套实时 WebGL 电影动效、7 套壳层拓扑与 12 套工程首页形态、5
+              提供 {STUDIO_PRESETS.length} 套主题、25 套动效、6 套布局、多种工程首页和 5
               大区域独立配色、自定义图片/GIF/MP4 壁纸与顶栏 7 项组件开关，所见即所得并一键导出{" "}
               <code>.omni-pkg</code>。
             </p>

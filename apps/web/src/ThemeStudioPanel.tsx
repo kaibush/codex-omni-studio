@@ -6,8 +6,8 @@ import {
   ALL_26_AMBIENT_SCENES,
   ALL_26_FRAGMENT_SHADERS,
   ALL_26_SCENE_CATEGORIES,
-  ALL_36_OMNI_THEMES,
-  OMNI_THEME_CATEGORIES,
+  STUDIO_PRESETS,
+  OMNI_THEME_CATEGORIES, illustrationFile,
   type OmniBuiltinThemePreset
 } from "@codex-omni/plugin-sdk/studio";
 import {
@@ -33,7 +33,7 @@ import {
   X
 } from "lucide-react";
 import React, { useMemo, useRef, useState } from "react";
-import { defaultLiveAnimation, SpecimenShaderCanvas } from "./SpecimenStage";
+import { defaultLiveAnimation, Illustration, SpecimenShaderCanvas } from "./SpecimenStage";
 
 type StudioSubTab = "themes36" | "layout" | "header" | "backdrop26";
 
@@ -164,8 +164,8 @@ export function configFromBuiltinTheme(theme: OmniBuiltinThemePreset): FullAppea
     lightSurface: "#ffffff",
     lightInk: "#1d1d1f",
     darkBg: theme.themeColorDark,
-    darkSurface: theme.preview.surface,
-    darkInk: theme.preview.text,
+    darkSurface: theme.preview.isDarkBias ? theme.preview.surface : theme.themeColorDark,
+    darkInk: theme.preview.isDarkBias ? theme.preview.text : "#f5f7fa",
     radiusPx: 14,
     layoutMode: "theme-auto",
     homeStyle: "theme-auto",
@@ -192,10 +192,10 @@ export function configFromBuiltinTheme(theme: OmniBuiltinThemePreset): FullAppea
     headerBg: "theme-auto",
     workbenchBg: "theme-auto",
     composerBg: "theme-auto",
-    canvasBgMedia: "none",
-    canvasBgMediaKind: "auto",
+    canvasBgMedia: typeof theme.layoutConfig?.canvasBgMedia === "string" ? theme.layoutConfig.canvasBgMedia : "none",
+    canvasBgMediaKind: illustrationFile(theme.layoutConfig?.canvasBgMedia) ? "image" : "auto",
     canvasBgMediaFit: "cover",
-    canvasBgMediaOpacity: "soft",
+    canvasBgMediaOpacity: illustrationFile(theme.layoutConfig?.canvasBgMedia) ? "vivid" : "soft",
     canvasBgMediaBlur: "none",
     ambientScene: theme.scene && theme.scene !== "none" ? theme.scene : "theme-auto",
     sceneIntensity: "balanced",
@@ -358,7 +358,7 @@ export default defineClientPlugin({ activate() {} });`;
     },
     marketplace: {
       category: "theme-shader",
-      tags: ["36-themes", resolvedLayoutMode, matchedSceneMeta?.name ?? "minimal"],
+      tags: ["theme-studio", resolvedLayoutMode, matchedSceneMeta?.name ?? "minimal"],
       screenshots: []
     }
   });
@@ -413,8 +413,7 @@ interface ThemeStudioPanelProps {
 }
 
 export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPanelProps) {
-  const defaultTheme =
-    ALL_36_OMNI_THEMES.find((t) => t.id === "chrono-studio") ?? ALL_36_OMNI_THEMES[0]!;
+  const defaultTheme = STUDIO_PRESETS[0]!;
   const [subTab, setSubTab] = useState<StudioSubTab>("themes36");
   const [themeCat, setThemeCat] = useState<string>("all");
   const [themeQuery, setThemeQuery] = useState("");
@@ -430,13 +429,13 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const baseTheme = useMemo(
-    () => ALL_36_OMNI_THEMES.find((t) => t.id === cfg.baseThemeId) ?? defaultTheme,
+    () => STUDIO_PRESETS.find((t) => t.id === cfg.baseThemeId) ?? defaultTheme,
     [cfg.baseThemeId, defaultTheme]
   );
 
   const filteredThemes = useMemo(() => {
     const q = themeQuery.trim().toLowerCase();
-    return ALL_36_OMNI_THEMES.filter((t) => {
+    return STUDIO_PRESETS.filter((t) => {
       if (themeCat !== "all" && t.category !== themeCat) return false;
       if (!q) return true;
       return `${t.name} ${t.enName} ${t.description} ${t.badge}`.toLowerCase().includes(q);
@@ -468,6 +467,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
     cfg.localRenderMode === "static" || !effectiveSceneId || effectiveSceneId === "none"
       ? ""
       : ALL_26_FRAGMENT_SHADERS[effectiveSceneId] ?? "";
+  const art = illustrationFile(cfg.canvasBgMedia);
   const activeSceneMeta = ALL_26_AMBIENT_SCENES.find((s) => s.id === effectiveSceneId);
 
   const effectiveLayoutMode =
@@ -566,7 +566,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             className={`ts-subtab ${subTab === "themes36" ? "active" : ""}`}
           >
             <Palette size={15} />
-            <span>主题风格 (36)</span>
+            <span>主题风格 ({STUDIO_PRESETS.length})</span>
           </button>
           <button
             type="button"
@@ -606,8 +606,8 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             <div className="ts-panel-block">
               <div className="ts-block-head-row">
                 <div>
-                  <span className="glass-eyebrow">36 BUILT-IN THEMES · 1:1 MIGRATED</span>
-                  <h2>全部 36 套主题基底</h2>
+                  <span className="glass-eyebrow">THEME COLLECTION</span>
+                  <h2>{STUDIO_PRESETS.length} 套精选主题</h2>
                 </div>
                 <div className="ts-head-actions">
                   <button
@@ -615,7 +615,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                     className="btn-glass-soft sm"
                     onClick={() => {
                       const picked =
-                        ALL_36_OMNI_THEMES[Math.floor(Math.random() * ALL_36_OMNI_THEMES.length)]!;
+                        STUDIO_PRESETS[Math.floor(Math.random() * STUDIO_PRESETS.length)]!;
                       setCfg(configFromBuiltinTheme(picked));
                     }}
                   >
@@ -632,7 +632,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                     type="search"
                     value={themeQuery}
                     onChange={(e) => setThemeQuery(e.target.value)}
-                    placeholder="搜索 36 套主题名称或氛围..."
+                    placeholder="搜索主题名称或氛围…"
                     aria-label="搜索主题"
                   />
                 </div>
@@ -660,7 +660,9 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                       onClick={() => setCfg(configFromBuiltinTheme(t))}
                       className={`ts-theme-card ${selected ? "active" : ""}`}
                     >
-                      <div
+                      {illustrationFile(t.layoutConfig?.canvasBgMedia) ? (
+                        <img className="ts-mini-wire ts-mini-art" src={`./${illustrationFile(t.layoutConfig?.canvasBgMedia)}`} alt="" />
+                      ) : <div
                         className="ts-mini-wire"
                         style={{
                           background: t.preview.canvas,
@@ -681,7 +683,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                             style={{ background: t.preview.surface }}
                           />
                         </div>
-                      </div>
+                      </div>}
                       <div className="ts-tc-meta">
                         <strong>{t.name}</strong>
                         <span className="ts-tc-badge">{t.badge}</span>
@@ -1386,11 +1388,11 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             <div className="macos-title-meta">
               <strong>{cfg.name}</strong>
               <span>
-                {activeSceneMeta ? activeSceneMeta.name : "纯净画布"} · {effectiveLayoutMode}
+                {activeSceneMeta ? activeSceneMeta.name : art ? baseTheme.name : "纯净画布"} · {effectiveLayoutMode}
               </span>
             </div>
             <div className="ts-preview-toggles">
-              {activeShaderSrc ? (
+              {activeShaderSrc || art ? (
                 <button
                   type="button"
                   className={`icon-pill-btn ${previewLive ? "active" : ""}`}
@@ -1447,10 +1449,13 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
           >
             {/* Wallpaper Layer (Image / GIF / Video) */}
             {cfg.canvasBgMedia !== "none" && cfg.canvasBgMedia !== "theme-auto" ? (
-              isVideoWallpaper ? (
+              art ? (
+                <Illustration file={art} dark={previewPolarity === "dark"}
+                  live={previewLive && cfg.localRenderMode === "auto"} className="ts-bg-image" />
+              ) : isVideoWallpaper ? (
                 <video
                   src={cfg.canvasBgMedia}
-                  autoPlay
+                  autoPlay={cfg.localRenderMode !== "static" && previewLive}
                   loop
                   muted
                   playsInline
@@ -1561,7 +1566,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                       borderRadius: `${cfg.radiusPx}px`
                     }}
                   >
-                    已同步 36 套主题、25 套实时动效与全套布局参数
+                    已同步配色、动效与布局参数
                   </div>
                   <div className="ts-mock-ai-block" style={{ borderRadius: `${cfg.radiusPx}px` }}>
                     <div className="ts-mock-rail" style={{ borderLeftColor: cfg.accent }}>

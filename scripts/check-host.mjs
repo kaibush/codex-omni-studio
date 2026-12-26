@@ -39,6 +39,14 @@ try {
       assert.match(res.body, /activate/);
       entries++;
     }
+    for (const theme of plugin.manifest.contributes.themes) {
+      const media = theme.layoutConfig?.canvasBgMedia;
+      if (media?.startsWith("asset://illustrations/")) {
+        const res = await host.inject(`${plugin.assetBaseUrl}/${media.slice(8)}`);
+        assert.equal(res.statusCode, 200, media);
+        assert.match(res.headers["content-type"], /image\/svg/);
+      }
+    }
     for (const shader of plugin.manifest.contributes.shaders) {
       for (const name of Object.values(shader.posters ?? {})) {
         const res = await host.inject(`${plugin.assetBaseUrl}/${name}`);

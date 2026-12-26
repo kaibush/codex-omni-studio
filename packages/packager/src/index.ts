@@ -10,7 +10,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { BAKED_SCENES, hashShader } from "@codex-omni/plugin-sdk/studio";
+import { BAKED_SCENES, hashShader, illustrationFile } from "@codex-omni/plugin-sdk/studio";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
@@ -75,6 +75,13 @@ export function buildOmniPackage(input: {
     throw new Error(`Manifest validation failed: ${check.error}`);
   }
   const files = { ...input.files };
+  for (const theme of check.manifest.contributes.themes) {
+    const name = illustrationFile(theme.layoutConfig?.canvasBgMedia);
+    if (name && !files[name]) {
+      const url = new URL(`../artwork/${name}`, import.meta.url);
+      files[name] = { encoding: "utf8", content: readFileSync(url, "utf8") };
+    }
+  }
   // Only embed matching renders, never reuse the previous poster after a GLSL edit.
   for (const shader of check.manifest.contributes.shaders) {
     if (!shader.fragmentShader) continue;

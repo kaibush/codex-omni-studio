@@ -40,7 +40,19 @@ describe("codex-omni-studio standalone server, RBAC & security hardening", () =>
 
     const health = await app.inject({ method: "GET", url: "/api/health" });
     expect(health.statusCode).toBe(200);
-    expect(health.json().packagesCount).toBe(42);
+    const catalog = (await app.inject("/api/registry/packages")).json().packages as {id:string;downloadUrl:string}[];
+    expect(health.json().packagesCount).toBe(catalog.length);
+    expect(catalog.some(pkg => pkg.id === "official.theme.crt-amber")).toBe(false);
+    for (const id of ["official.glacier-cyber-3d-suite", "official.theme.tide-post", "official.theme.meadow-rail", "official.theme.lunar-radio"]) {
+      const pkg = catalog.find(item => item.id === id)!;
+      const pack = unpackOmniPackage((await app.inject(pkg.downloadUrl)).rawPayload);
+      const asset = String(pack.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia).slice(8);
+      expect(pack.files[asset]?.content).toContain("<svg");
+      if (id === "official.glacier-cyber-3d-suite") {
+        expect(pack.files["dist/client.mjs"]?.content).toContain("LiDAR");
+        expect(pack.manifest.contributes.themes[0]?.scene).toBe("none");
+      }
+    }
     expect(health.json().workspacesCount).toBe(7);
     expect(health.json().setupRequired).toBe(true);
     expect(health.headers["x-content-type-options"]).toBe("nosniff");
