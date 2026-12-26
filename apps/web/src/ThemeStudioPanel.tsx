@@ -571,7 +571,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
   };
 
   return (
-    <section className="theme-studio-grid" aria-label="全功能主题、布局与 26 动效工坊">
+    <section className="theme-studio-grid" aria-label="全功能主题、布局与 25 动效工坊">
       {/* Left: Full 4-Module Studio Controls */}
       <div className="ts-controls-col">
         {/* macOS Rounded Segmented Sub-Tabs */}
@@ -614,7 +614,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             className={`ts-subtab ${subTab === "backdrop26" ? "active" : ""}`}
           >
             <Sparkles size={15} />
-            <span>壁纸与 26 动效</span>
+            <span>壁纸与 25 动效</span>
           </button>
         </div>
 
@@ -1173,7 +1173,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             <div className="ts-panel-block">
               <div className="ts-block-head">
                 <span className="glass-eyebrow">WALLPAPER · PNG / GIF / MP4・WEBM</span>
-                <h2>自定义背景图片 / 动态壁纸（可与下方 26 动效叠加）</h2>
+                <h2>自定义背景图片 / 动态壁纸（可与下方 25 动效叠加）</h2>
               </div>
 
               <div className="ts-upload-box">
@@ -1277,8 +1277,8 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             <div className="ts-panel-block">
               <div className="ts-block-head-row">
                 <div>
-                  <span className="glass-eyebrow">26 AMBIENT SHADERS &amp; SCENES · FULL CATALOG</span>
-                  <h3>主对话背景动画设计模块（共 26 套）</h3>
+                  <span className="glass-eyebrow">25 AMBIENT SHADERS &amp; SCENES · FULL CATALOG</span>
+                  <h3>主对话背景动画设计模块（共 25 套）</h3>
                 </div>
                 <div className="ts-head-actions">
                   <button
@@ -1342,7 +1342,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                     type="search"
                     value={sceneQuery}
                     onChange={(e) => setSceneQuery(e.target.value)}
-                    placeholder="搜索 26 套动画名称或氛围（如：雨滴、初雪、落叶、恶灵、冰原）..."
+                    placeholder="搜索动画名称或氛围（如：雨滴、初雪、落叶、冰原、云海）..."
                     aria-label="搜索背景动画"
                   />
                 </div>
@@ -1577,7 +1577,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                       borderRadius: `${cfg.radiusPx}px`
                     }}
                   >
-                    已同步 36 套主题、26 套实时动效与全套布局参数
+                    已同步 36 套主题、25 套实时动效与全套布局参数
                   </div>
                   <div className="ts-mock-ai-block" style={{ borderRadius: `${cfg.radiusPx}px` }}>
                     <div className="ts-mock-rail" style={{ borderLeftColor: cfg.accent }}>

@@ -3,7 +3,6 @@ import {
   FRAG_3D_ALPINE_CATHEDRAL,
   FRAG_3D_CYBER_MEGACITY,
   FRAG_3D_GLACIER_RECON,
-  FRAG_3D_HELLFIRE_RIDER,
   type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
 
@@ -442,101 +441,6 @@ export default defineClientPlugin({
       marketplace: {
         category: "theme-shader",
         tags: ["3D着色器", "WebGL", "冰川科幻", "双极性主题"],
-        screenshots: [],
-        previewPreset: "workspace-chat"
-      }
-    },
-    clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
-
-export default defineClientPlugin({
-  activate(ctx) {
-    const themeSvc = ctx.optional("omni.theme");
-    if (themeSvc && ctx.manifest.contributes.themes[0]) {
-      themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
-      themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
-    }
-  }
-});`
-  },
-  {
-    manifest: {
-      schemaVersion: 3,
-      id: "official.hellfire-rider-3d",
-      name: "恶灵骑士 · 真 3D 熔岩黑曜主题",
-      enName: "Hellfire Rider 3D Cinema Theme",
-      version: "1.0.0",
-      kind: "theme",
-      author: "Omni Core Team",
-      description:
-        "电影级黑体体积烈焰与焦炭黑曜剪影 3D 着色器，搭配熔岩橙高亮与高对比指令分栏壳层，导入即刻热切换。",
-      engines: { codexOmni: ">=0.1.22" },
-      activationEvents: ["onStartup"],
-      inject: [],
-      optionalInject: ["omni.theme"],
-      provides: [],
-      overrides: [],
-      permissions: ["ui:theme"],
-      entrypoints: { client: "dist/client.mjs" },
-      contributes: {
-        regions: [],
-        statusbar: [],
-        views: [],
-        commands: [],
-        menus: {},
-        aiTools: [],
-        themes: [
-          {
-            id: "plugin-hellfire-3d",
-            name: "恶灵骑士 · 3D",
-            enName: "Hellfire Rider 3D",
-            category: "scifi",
-            badge: "VFX 3D",
-            layoutMode: "command-split",
-            chatStyle: "cyber-hud",
-            scene: "plugin-shader-hellfire-3d",
-            themeColorLight: "#faf4f0",
-            themeColorDark: "#120806",
-            preview: {
-              canvas: "#120806",
-              surface: "#1f100b",
-              sidebar: "#170b08",
-              accent: "#f97316",
-              accentSoft: "rgba(249,115,22,0.2)",
-              text: "#fff4ec",
-              border: "rgba(249,115,22,0.3)",
-              isDarkBias: true
-            },
-            tokens: {
-              light: {
-                "--background": "#faf4f0",
-                "--foreground": "#1c1310",
-                "--live-accent": "#ea580c"
-              },
-              dark: {
-                "--background": "#120806",
-                "--foreground": "#fff4ec",
-                "--live-accent": "#f97316"
-              }
-            }
-          }
-        ],
-        shaders: [
-          {
-            id: "plugin-shader-hellfire-3d",
-            name: "恶灵烈焰 · 3D",
-            enName: "Hellfire Rider 3D",
-            category: "scifi",
-            swatch: ["#1c0905", "#f97316"],
-            is3D: true,
-            includeCommon: true,
-            fragmentShader: FRAG_3D_HELLFIRE_RIDER
-          }
-        ],
-        configuration: []
-      },
-      marketplace: {
-        category: "theme-shader",
-        tags: ["恶灵骑士", "3D着色器", "电影特效", "指令分栏"],
         screenshots: [],
         previewPreset: "workspace-chat"
       }

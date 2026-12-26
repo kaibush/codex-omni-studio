@@ -1218,16 +1218,6 @@ export const OFFICIAL_3D_SHADERS_CATALOG: readonly Official3DShaderSpec[] = [
     fragmentShader: FRAG_3D_GLACIER_RECON
   },
   {
-    id: "shader-hellfire-rider-3d",
-    key: "hellfire",
-    name: "恶灵骑士 · 3D 熔岩烈焰",
-    enName: "Hellfire Rider 3D",
-    category: "scifi",
-    vibe: "黑曜焦骨剪影、电影级黑体体积烈焰与炙热链火",
-    swatch: ["#1c0905", "#f97316"],
-    fragmentShader: FRAG_3D_HELLFIRE_RIDER
-  },
-  {
     id: "shader-cyber-megacity-3d",
     key: "megacity",
     name: "赛博深城 2049 · 3D 摩天峡谷",

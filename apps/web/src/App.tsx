@@ -30,6 +30,7 @@ import {
   X
 } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CodeEditor } from "./CodeEditor";
 import { LiveKernelSimulator } from "./LiveKernelSimulator";
 import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, SpecimenShaderCanvas } from "./SpecimenStage";
 import { ThemeStudioPanel } from "./ThemeStudioPanel";
@@ -81,12 +82,6 @@ const WORKSPACE_TEMPLATES = [
     tag: "3D GLSL",
     label: "冰原行者 · 真 3D 电影着色器主题",
     desc: "含完整光线步进 GLSL 着色器与亮/暗双极性配色令牌"
-  },
-  {
-    id: "hellfire-3d-theme",
-    tag: "3D VFX",
-    label: "恶灵骑士 · 真 3D 熔岩烈焰主题",
-    desc: "体积黑体火焰特效搭配高对比指令分栏壳层预设"
   },
   {
     id: "megacity-3d-theme",
@@ -199,7 +194,7 @@ function resolvePackageShader(pkg: OmniMarketplacePackageSummary): string {
   if (pkg.category === "layout-sidebar" || pkg.kind === "ui-region") {
     return BUILTIN_SPECIMEN_SHADERS.kyoto;
   }
-  return BUILTIN_SPECIMEN_SHADERS.hellfire;
+  return BUILTIN_SPECIMEN_SHADERS.glacier;
 }
 
 function PackageArtPreview({
@@ -226,17 +221,112 @@ function PackageArtPreview({
     );
   }
 
-  // Official / Custom Theme Package Preview (renders true theme palette & mini-shell)
+  // Official / Custom Theme Package Preview (renders true layoutMode topology & theme palette)
   if (pkg.kind === "theme") {
     const t = pkg.manifest.contributes.themes[0];
     if (t && !pkg.id.includes("kyoto-editorial-suite")) {
+      const mode = t.layoutMode ?? "left-rail";
+      const headerRow = (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
+          <span
+            style={{
+              fontSize: "12px",
+              fontWeight: 700,
+              color: t.preview.text,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis"
+            }}
+          >
+            {t.name}
+          </span>
+          <span
+            style={{
+              fontSize: "9.5px",
+              fontWeight: 700,
+              padding: "2px 7px",
+              borderRadius: "999px",
+              background: t.preview.accentSoft,
+              color: t.preview.accent,
+              whiteSpace: "nowrap",
+              flexShrink: 0
+            }}
+          >
+            {t.badge ?? mode}
+          </span>
+        </div>
+      );
+      const sidebarBlock = (
+        <div
+          style={{
+            width: mode === "command-split" ? "24%" : "28%",
+            borderRadius: mode === "command-split" ? "6px" : "10px",
+            background: t.preview.sidebar,
+            border: `1px solid ${t.preview.border}`,
+            padding: "8px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "6px",
+            flexShrink: 0
+          }}
+        >
+          <span style={{ height: "7px", width: "70%", borderRadius: "999px", background: t.preview.accent }} />
+          <span style={{ height: "5px", width: "85%", borderRadius: "999px", background: t.preview.text, opacity: 0.25 }} />
+          <span style={{ height: "5px", width: "60%", borderRadius: "999px", background: t.preview.text, opacity: 0.18 }} />
+          <span style={{ marginTop: "auto", height: "5px", width: "48%", borderRadius: "999px", background: t.preview.text, opacity: 0.16 }} />
+        </div>
+      );
+      const composerPill = (
+        <div
+          style={{
+            height: "20px",
+            borderRadius: mode === "command-split" ? "6px" : "999px",
+            border: `1px solid ${t.preview.border}`,
+            background: t.preview.accentSoft,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            padding: "3px"
+          }}
+        >
+          <span
+            style={{
+              height: "12px",
+              width: "26px",
+              borderRadius: mode === "command-split" ? "4px" : "999px",
+              background: t.preview.accent
+            }}
+          />
+        </div>
+      );
+      const mainBlock = (
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+            gap: "8px",
+            padding: "2px 4px"
+          }}
+        >
+          {headerRow}
+          <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+            <span style={{ height: "6px", width: "82%", borderRadius: "999px", background: t.preview.text, opacity: 0.28 }} />
+            <span style={{ height: "6px", width: "64%", borderRadius: "999px", background: t.preview.text, opacity: 0.18 }} />
+          </div>
+          {composerPill}
+        </div>
+      );
+
       return (
         <div
           className="mock-art-inner"
           aria-hidden="true"
           style={{
             background: t.preview.canvas,
-            padding: "16px",
+            padding: "14px",
             display: "flex",
             alignItems: "stretch",
             justifyContent: "center"
@@ -245,124 +335,140 @@ function PackageArtPreview({
           <div
             style={{
               width: "100%",
-              borderRadius: "14px",
+              borderRadius: mode === "command-split" ? "8px" : "14px",
               border: `1px solid ${t.preview.border}`,
               background: t.preview.surface,
               display: "flex",
-              gap: "10px",
-              padding: "10px",
+              flexDirection:
+                mode === "topbar" || mode === "dock" || mode === "zen-focus" ? "column" : "row",
+              gap: "8px",
+              padding: "9px",
               overflow: "hidden",
               boxShadow: "0 10px 26px -14px rgba(0,0,0,0.35)"
             }}
           >
-            <div
-              style={{
-                width: "28%",
-                borderRadius: "10px",
-                background: t.preview.sidebar,
-                border: `1px solid ${t.preview.border}`,
-                padding: "8px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "6px"
-              }}
-            >
-              <span
+            {mode === "right-rail" ? (
+              <>
+                {mainBlock}
+                {sidebarBlock}
+              </>
+            ) : mode === "topbar" ? (
+              <>
+                <div
+                  style={{
+                    height: "24px",
+                    borderRadius: "8px",
+                    background: t.preview.sidebar,
+                    border: `1px solid ${t.preview.border}`,
+                    padding: "0 8px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "6px",
+                    flexShrink: 0
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                    <span style={{ width: "8px", height: "8px", borderRadius: "999px", background: t.preview.accent }} />
+                    <span style={{ width: "30px", height: "5px", borderRadius: "999px", background: t.preview.text, opacity: 0.4 }} />
+                    <span style={{ width: "22px", height: "5px", borderRadius: "999px", background: t.preview.text, opacity: 0.2 }} />
+                  </div>
+                  <span style={{ width: "24px", height: "10px", borderRadius: "999px", background: t.preview.accentSoft }} />
+                </div>
+                {mainBlock}
+              </>
+            ) : mode === "dock" ? (
+              <>
+                <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "2px 4px", gap: "6px" }}>
+                  {headerRow}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "5px", alignItems: "center" }}>
+                    <span style={{ height: "6px", width: "68%", borderRadius: "999px", background: t.preview.text, opacity: 0.26 }} />
+                    <span style={{ height: "5px", width: "48%", borderRadius: "999px", background: t.preview.text, opacity: 0.16 }} />
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "center" }}>
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "5px 10px",
+                        borderRadius: "999px",
+                        background: t.preview.sidebar,
+                        border: `1px solid ${t.preview.border}`,
+                        boxShadow: "0 6px 16px -6px rgba(0,0,0,0.28)"
+                      }}
+                    >
+                      <span style={{ width: "12px", height: "12px", borderRadius: "999px", background: t.preview.accent }} />
+                      <span style={{ width: "10px", height: "10px", borderRadius: "999px", background: t.preview.text, opacity: 0.25 }} />
+                      <span style={{ width: "10px", height: "10px", borderRadius: "999px", background: t.preview.text, opacity: 0.2 }} />
+                      <span style={{ width: "10px", height: "10px", borderRadius: "999px", background: t.preview.text, opacity: 0.2 }} />
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : mode === "zen-focus" ? (
+              <div
                 style={{
-                  height: "7px",
-                  width: "70%",
-                  borderRadius: "999px",
-                  background: t.preview.accent
+                  flex: 1,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  textAlign: "center",
+                  padding: "4px 12px",
+                  gap: "6px"
                 }}
-              />
-              <span
-                style={{
-                  height: "5px",
-                  width: "85%",
-                  borderRadius: "999px",
-                  background: t.preview.text,
-                  opacity: 0.25
-                }}
-              />
-              <span
-                style={{
-                  height: "5px",
-                  width: "60%",
-                  borderRadius: "999px",
-                  background: t.preview.text,
-                  opacity: 0.18
-                }}
-              />
-            </div>
-            <div
-              style={{
-                flex: 1,
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
-                gap: "8px",
-                padding: "2px 4px"
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
-                <span style={{ fontSize: "12px", fontWeight: 700, color: t.preview.text }}>
-                  {t.name}
-                </span>
+              >
                 <span
                   style={{
-                    fontSize: "9.5px",
+                    fontSize: "9px",
                     fontWeight: 700,
-                    padding: "2px 7px",
+                    padding: "2px 8px",
                     borderRadius: "999px",
                     background: t.preview.accentSoft,
                     color: t.preview.accent
                   }}
                 >
-                  {t.badge ?? t.layoutMode}
+                  {t.badge ?? "ZEN"}
                 </span>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", width: "100%" }}>
+                  <span style={{ fontSize: "14px", fontWeight: 700, color: t.preview.text, letterSpacing: "0.02em" }}>
+                    {t.name}
+                  </span>
+                  <span style={{ height: "4px", width: "44%", borderRadius: "999px", background: t.preview.accent, opacity: 0.55 }} />
+                  <span style={{ height: "4px", width: "62%", borderRadius: "999px", background: t.preview.text, opacity: 0.16 }} />
+                </div>
+                <div style={{ width: "78%" }}>{composerPill}</div>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                <span
+            ) : mode === "command-split" ? (
+              <>
+                {sidebarBlock}
+                {mainBlock}
+                <div
                   style={{
-                    height: "6px",
-                    width: "82%",
-                    borderRadius: "999px",
-                    background: t.preview.text,
-                    opacity: 0.28
+                    width: "24%",
+                    borderRadius: "6px",
+                    background: t.preview.sidebar,
+                    border: `1px solid ${t.preview.border}`,
+                    padding: "7px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "5px",
+                    flexShrink: 0
                   }}
-                />
-                <span
-                  style={{
-                    height: "6px",
-                    width: "64%",
-                    borderRadius: "999px",
-                    background: t.preview.text,
-                    opacity: 0.18
-                  }}
-                />
-              </div>
-              <div
-                style={{
-                  height: "20px",
-                  borderRadius: "999px",
-                  border: `1px solid ${t.preview.border}`,
-                  background: t.preview.accentSoft,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "flex-end",
-                  padding: "3px"
-                }}
-              >
-                <span
-                  style={{
-                    height: "12px",
-                    width: "26px",
-                    borderRadius: "999px",
-                    background: t.preview.accent
-                  }}
-                />
-              </div>
-            </div>
+                >
+                  <span style={{ height: "5px", width: "60%", borderRadius: "2px", background: t.preview.accent, opacity: 0.85 }} />
+                  <span style={{ height: "4px", width: "90%", borderRadius: "2px", background: t.preview.text, opacity: 0.2 }} />
+                  <span style={{ height: "4px", width: "75%", borderRadius: "2px", background: t.preview.text, opacity: 0.16 }} />
+                  <span style={{ height: "4px", width: "80%", borderRadius: "2px", background: t.preview.text, opacity: 0.14 }} />
+                </div>
+              </>
+            ) : (
+              <>
+                {sidebarBlock}
+                {mainBlock}
+              </>
+            )}
           </div>
         </div>
       );
@@ -523,6 +629,10 @@ export function App() {
     setToast(msg);
     window.setTimeout(() => setToast(null), 3600);
   }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [nav]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = polarity;
@@ -976,7 +1086,7 @@ export function App() {
             <div className="market-hero-copy">
               <h1 className="masthead-title">插件与视觉主题市场</h1>
               <p className="masthead-lead">
-                精选 36 套主题、26 套实时 WebGL 动效与全栈扩展，支持沙箱预览与一键导出 <code>.omni-pkg</code>。
+                精选 36 套主题、25 套实时 WebGL 动效与全栈扩展，支持沙箱预览与一键导出 <code>.omni-pkg</code>。
               </p>
             </div>
 
@@ -1182,7 +1292,7 @@ export function App() {
                     </span>
                     <div className="create-card-copy">
                       <strong>定制你的专属主题</strong>
-                      <span>自由组合 36 套基底配色、26 套 WebGL 动效与壳层布局，一键发布到市场。</span>
+                      <span>自由组合 36 套基底配色、25 套 WebGL 动效与壳层布局，一键发布到市场。</span>
                     </div>
                     <span className="create-card-foot">
                       打开主题工坊 <ArrowUpRight size={14} aria-hidden="true" />
@@ -1266,7 +1376,7 @@ export function App() {
             <span className="specimen-index">主题与外观工坊</span>
             <h1>可视化主题与外观工坊</h1>
             <p>
-              集成 Codex Omni 全部 36 套主题风格、26 套实时 WebGL 电影动效、7 套壳层拓扑与 12 套工程首页形态、5
+              集成 Codex Omni 全部 36 套主题风格、25 套实时 WebGL 电影动效、7 套壳层拓扑与 12 套工程首页形态、5
               大区域独立配色、自定义图片/GIF/MP4 壁纸与顶栏 7 项组件开关，所见即所得并一键导出{" "}
               <code>.omni-pkg</code>。
             </p>
@@ -1364,7 +1474,7 @@ export function App() {
               <div className="ws-list">
                 {workspaces.length === 0 ? (
                   <div className="ws-empty-note">
-                    暂无本地工程，可随时从上方 8 套内置模板新建或一键恢复官方示例。
+                    暂无本地工程，可随时从上方 7 套内置模板新建或一键恢复官方示例。
                   </div>
                 ) : (
                   workspaces.map((ws) => (
@@ -1474,10 +1584,19 @@ export function App() {
                     </div>
                   </div>
 
-                  <textarea
-                    spellCheck={false}
-                    aria-label="插件源代码编辑器"
-                    className="code-textarea"
+                  <CodeEditor
+                    ariaLabel="插件源代码编辑器"
+                    language={
+                      editorFile === "client"
+                        ? "tsx"
+                        : editorFile === "server"
+                          ? "ts"
+                          : editorFile === "shader"
+                            ? "glsl"
+                            : editorFile === "style"
+                              ? "css"
+                              : "json"
+                    }
                     value={
                       editorFile === "client"
                         ? activeWs.clientTsx
@@ -1489,8 +1608,7 @@ export function App() {
                               ? activeWs.styleCss
                               : manifestDraft
                     }
-                    onChange={(e) => {
-                      const val = e.target.value;
+                    onChange={(val) => {
                       if (editorFile === "client") {
                         setActiveWs({ ...activeWs, clientTsx: val });
                         void compileDraft(val, activeWs.serverTs);
@@ -1505,6 +1623,8 @@ export function App() {
                         setManifestDraft(val);
                       }
                     }}
+                    onSaveShortcut={() => void handleSaveAndCompile()}
+                    onCopy={() => showToast("已复制当前文件代码")}
                   />
 
                   {compileErrors.length > 0 ? (
@@ -1545,7 +1665,7 @@ export function App() {
                   <div className="ide-starter-head">
                     <span className="specimen-index">快速启动模板</span>
                     <h2>选择任意官方模板开始创作</h2>
-                    <p>即使清空了全部本地工程，内置 8 套全栈模板也永久可用，亦可一键恢复全部官方示例。</p>
+                    <p>即使清空了全部本地工程，内置 7 套全栈模板也永久可用，亦可一键恢复全部官方示例。</p>
                     <button
                       type="button"
                       onClick={() => void handleRestoreOfficialWorkspaces()}
@@ -1788,7 +1908,7 @@ export function App() {
           <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head">
               <div>
-                <span className="specimen-index">8 套内置模板</span>
+                <span className="specimen-index">7 套内置模板</span>
                 <h3>选择模板一键新建全栈工程</h3>
               </div>
               <button

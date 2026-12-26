@@ -23,9 +23,9 @@ describe("codex-omni-studio standalone server & marketplace registry", () => {
 
     const health = await app.inject({ method: "GET", url: "/api/health" });
     expect(health.statusCode).toBe(200);
-    // 8 flagship plugins + 35 official Codex Omni theme packages = 43 marketplace packages; IDE keeps 8 workspaces
-    expect(health.json().packagesCount).toBe(43);
-    expect(health.json().workspacesCount).toBe(8);
+    // 7 flagship plugins + 35 official Codex Omni theme packages = 42 marketplace packages; IDE keeps 7 workspaces
+    expect(health.json().packagesCount).toBe(42);
+    expect(health.json().workspacesCount).toBe(7);
 
     // Filter Marketplace by sidebar overrides
     const listRes = await app.inject({

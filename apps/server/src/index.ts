@@ -18,7 +18,6 @@ const WORKSPACE_TEMPLATE_MAP: Record<string, string> = {
   "statusbar-fullstack": "official.pro-gpu-statusbar",
   "workbench-tab": "official.sql-api-workbench",
   "theme-3d-shader": "official.glacier-cyber-3d-suite",
-  "hellfire-3d-theme": "official.hellfire-rider-3d",
   "megacity-3d-theme": "official.cyber-megacity-3d",
   "alpine-3d-theme": "official.alpine-cathedral-3d",
   "kyoto-minimal-theme": "official.kyoto-editorial-suite"
@@ -413,23 +412,23 @@ export async function createStudioServer(
       const code = e?.cause?.code ?? e?.name ?? "NETWORK_ERROR";
       const isLoopback = /^https?:\/\/(127\.0\.0\.1|localhost|\[\:\:1\])(:|\/|$)/i.test(safeHostUrl);
       if (code === "ECONNREFUSED") {
-        return reply.code(502).send({
+        return reply.code(422).send({
           error: isLoopback
             ? "无法连接目标宿主 (ECONNREFUSED)：若 Studio 运行在 Docker/云端，127.0.0.1 指向容器本身，请改填宿主对外反代 HTTPS 地址。"
             : `无法连接目标宿主 ${safeHostUrl} (ECONNREFUSED)，请确认宿主已启动并开放端口。`
         });
       }
       if (code === "TimeoutError" || code === "AbortError") {
-        return reply.code(502).send({
+        return reply.code(422).send({
           error: `连接目标宿主超时 (10s)：请检查 ${safeHostUrl} 是否可达。`
         });
       }
       if (code === "ENOTFOUND" || code === "EAI_AGAIN") {
-        return reply.code(502).send({
+        return reply.code(422).send({
           error: `目标宿主域名无法解析 (${code})：请核对 ${safeHostUrl}。`
         });
       }
-      return reply.code(502).send({
+      return reply.code(422).send({
         error: `连接目标宿主失败 (${code}): ${e?.cause?.message ?? e?.message ?? "网络异常"}`
       });
     }
@@ -437,12 +436,12 @@ export async function createStudioServer(
     if (!upstream.ok) {
       const text = await upstream.text().catch(() => "");
       if (upstream.status === 401 || upstream.status === 403) {
-        return reply.code(502).send({
+        return reply.code(422).send({
           error: `宿主拒绝认证 (${upstream.status})：请填写有效的宿主 Dev Token / 登录凭证。${text ? ` (${text.slice(0, 120)})` : ""}`
         });
       }
       return reply
-        .code(502)
+        .code(422)
         .send({ error: `宿主拒绝热推 (${upstream.status}): ${text.slice(0, 200) || upstream.statusText}` });
     }
     return { ok: true, sha256: bundle.sha256 };

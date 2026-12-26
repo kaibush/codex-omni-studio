@@ -5,7 +5,6 @@ import {
   FRAG_3D_CYBER_MEGACITY,
   FRAG_3D_GLACIER_RECON,
   FRAG_3D_GOLDEN_OCEAN,
-  FRAG_3D_HELLFIRE_RIDER,
   FRAG_3D_QUANTUM_WORMHOLE,
   FRAG_3D_TRON_HORIZON
 } from "./shaders-3d.js";
@@ -40,17 +39,6 @@ export const ALL_26_AMBIENT_SCENES: readonly OmniAmbientSceneEntry[] = [
     category: "scifi",
     vibe: "真 3D 追尾视角晶簇冰川峡谷、6 轮装甲探测车前行与 3D 球面体积极光雷达扫描波",
     swatch: ["#0ea5e9", "#2dd4bf"],
-    isShader: true,
-    is3D: true,
-    isNew: true
-  },
-  {
-    id: "shader-hellfire-rider",
-    name: "恶灵骑士",
-    enName: "Hellfire Rider 3D",
-    category: "scifi",
-    vibe: "电影级 3D 灼黑骸骨、狂暴卷腾黑体体积地狱烈焰、熔融铁链与漫天火星",
-    swatch: ["#ea580c", "#facc15"],
     isShader: true,
     is3D: true,
     isNew: true
@@ -1462,7 +1450,6 @@ export const ALL_26_FRAGMENT_SHADERS: Record<string, string> = {
   "shader-window-rain": FRAG_WINDOW_RAIN,
   "shader-alpine-snow": FRAG_ALPINE_SNOW,
   "shader-autumn-drift": FRAG_AUTUMN_DRIFT,
-  "shader-hellfire-rider": FRAG_3D_HELLFIRE_RIDER,
   "shader-cyber-megacity": FRAG_3D_CYBER_MEGACITY,
   "shader-quantum-wormhole": FRAG_3D_QUANTUM_WORMHOLE,
   "shader-tron-horizon": FRAG_3D_TRON_HORIZON,

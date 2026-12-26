@@ -587,7 +587,7 @@ export function LiveKernelSimulator({
   const ComposerComp = composerDesc?.component ?? null;
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
 
-  const accentColor = themePreview?.accent ?? (isDark ? "#f4f4f5" : "#18181b");
+  const accentColor = themePreview?.accent ?? (isDark ? "#4aa3f5" : "#1f76cc");
   const accentInk = pickContrastInk(accentColor);
   const sidebarOwner = sidebarDesc?.activeOwnerPluginId ?? "@omni-builtin/sidebar";
 
@@ -1026,6 +1026,32 @@ export function LiveKernelSimulator({
               </div>
             ) : null}
           </div>
+
+          {/* Floating Bottom Dock Bar when layoutMode === "dock" */}
+          {layoutMode === "dock" && viewport === "desktop" ? (
+            <div className="sim-floating-dock-wrap">
+              <div className="sim-floating-dock">
+                {projects.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={p.id === activeProjectId ? "active" : ""}
+                    onClick={() => setActiveProjectId(p.id)}
+                  >
+                    <Folder size={13} />
+                    <span>{p.name}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setSimSurface("home")}
+                >
+                  <Home size={13} />
+                  <span>主页</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {/* Region 4: Bottom Statusbar */}
           <footer className="sim-statusbar">
