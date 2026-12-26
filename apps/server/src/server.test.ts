@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { unpackOmniPackage } from "@omni-studio/packager";
 import { afterEach, describe, expect, it } from "vitest";
 import { createStudioServer } from "./index.js";
@@ -14,8 +15,24 @@ afterEach(() => {
   tempDirs = [];
 });
 
-describe("codex-omni-studio standalone server & marketplace registry", () => {
-  it("seeds official showcase plugins, serves live preview bundles, forks workspaces, compiles TSX, and publishes .omni-pkg", async () => {
+async function bootstrapAdmin(app: Awaited<ReturnType<typeof createStudioServer>>["app"]) {
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/auth/bootstrap",
+    payload: {
+      username: "admin",
+      displayName: "系统管理员",
+      password: "AdminPassword123!"
+    }
+  });
+  expect(res.statusCode).toBe(200);
+  const body = res.json() as { token: string; user: { id: string; role: string } };
+  expect(body.user.role).toBe("admin");
+  return body.token;
+}
+
+describe("codex-omni-studio standalone server, RBAC & security hardening", () => {
+  it("allows public marketplace browsing while requiring login for all dev/write APIs", async () => {
     const tmp = mkdtempSync(path.join(tmpdir(), "omni-studio-test-"));
     tempDirs.push(tmp);
 
@@ -23,11 +40,13 @@ describe("codex-omni-studio standalone server & marketplace registry", () => {
 
     const health = await app.inject({ method: "GET", url: "/api/health" });
     expect(health.statusCode).toBe(200);
-    // 7 flagship plugins + 35 official Codex Omni theme packages = 42 marketplace packages; IDE keeps 7 workspaces
     expect(health.json().packagesCount).toBe(42);
     expect(health.json().workspacesCount).toBe(7);
+    expect(health.json().setupRequired).toBe(true);
+    expect(health.headers["x-content-type-options"]).toBe("nosniff");
+    expect(health.headers["x-frame-options"]).toBe("DENY");
 
-    // Filter Marketplace by sidebar overrides
+    // Public read marketplace works anonymously
     const listRes = await app.inject({
       method: "GET",
       url: "/api/registry/packages?category=layout-sidebar"
@@ -37,10 +56,31 @@ describe("codex-omni-studio standalone server & marketplace registry", () => {
     expect(listJson.packages[0]?.id).toBe("official.arc-spaces-sidebar");
     expect(listJson.packages[0]?.overrides).toContain("@omni-builtin/sidebar");
 
-    // Fork official sidebar plugin into a new workspace, modify TSX, and publish to Marketplace
+    // Unauthenticated dev/write calls must be rejected with 401
+    expect((await app.inject({ method: "GET", url: "/api/workspaces" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/api/compile", payload: {} })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/api/workspaces", payload: {} })).statusCode).toBe(401);
+    expect((await app.inject({ method: "POST", url: "/api/registry/publish", payload: {} })).statusCode).toBe(401);
+    expect(
+      (await app.inject({ method: "POST", url: "/api/workspaces/official.arc-spaces-sidebar/dev-push", payload: { hostUrl: "https://omni.example.com" } })).statusCode
+    ).toBe(401);
+
+    // Bootstrap admin and verify second bootstrap is blocked
+    const adminToken = await bootstrapAdmin(app);
+    const secondBootstrap = await app.inject({
+      method: "POST",
+      url: "/api/auth/bootstrap",
+      payload: { username: "evil", password: "EvilPassword123!" }
+    });
+    expect(secondBootstrap.statusCode).toBe(409);
+
+    const adminAuth = { authorization: `Bearer ${adminToken}` };
+
+    // Fork official sidebar plugin into a new workspace, publish to Marketplace
     const forkRes = await app.inject({
       method: "POST",
       url: "/api/workspaces/fork",
+      headers: adminAuth,
       payload: {
         sourcePackageId: "official.arc-spaces-sidebar",
         newId: "community.zen-floating-sidebar",
@@ -54,6 +94,7 @@ describe("codex-omni-studio standalone server & marketplace registry", () => {
     const publishRes = await app.inject({
       method: "POST",
       url: "/api/registry/publish",
+      headers: adminAuth,
       payload: {
         manifest: forkedWs.manifest,
         clientTsx: forkedWs.clientTsx
@@ -76,6 +117,7 @@ describe("codex-omni-studio standalone server & marketplace registry", () => {
     const createWsRes = await app.inject({
       method: "POST",
       url: "/api/workspaces",
+      headers: adminAuth,
       payload: {
         template: "theme-3d-shader",
         id: "custom.aurora-test-theme",
@@ -89,7 +131,8 @@ describe("codex-omni-studio standalone server & marketplace registry", () => {
 
     const delWsRes = await app.inject({
       method: "DELETE",
-      url: "/api/workspaces/custom.aurora-test-theme"
+      url: "/api/workspaces/custom.aurora-test-theme",
+      headers: adminAuth
     });
     expect(delWsRes.statusCode).toBe(200);
 
@@ -97,6 +140,7 @@ describe("codex-omni-studio standalone server & marketplace registry", () => {
     const badWsRes = await app.inject({
       method: "POST",
       url: "/api/workspaces",
+      headers: adminAuth,
       payload: { template: "non-existent" }
     });
     expect(badWsRes.statusCode).toBe(400);
@@ -119,7 +163,133 @@ describe("codex-omni-studio standalone server & marketplace registry", () => {
     await app.close();
   });
 
-  it("protects DELETE /api/registry/packages/:id with OMNI_STUDIO_PUBLISH_TOKEN when configured", async () => {
+  it("enforces RBAC roles, official namespace lock, resource ownership, and SSRF protection on dev-push", async () => {
+    const tmp = mkdtempSync(path.join(tmpdir(), "omni-studio-rbac-"));
+    tempDirs.push(tmp);
+
+    const { app } = await createStudioServer({ dataDir: tmp });
+    const adminToken = await bootstrapAdmin(app);
+    const adminAuth = { authorization: `Bearer ${adminToken}` };
+
+    // Create developer alice, developer bob, viewer guest
+    for (const u of [
+      { username: "alice", password: "AlicePassword123!", role: "developer" },
+      { username: "bob", password: "BobPassword123!", role: "developer" },
+      { username: "guest", password: "GuestPassword123!", role: "viewer" }
+    ]) {
+      const r = await app.inject({ method: "POST", url: "/api/admin/users", headers: adminAuth, payload: u });
+      expect(r.statusCode).toBe(200);
+    }
+
+    const login = async (username: string, password: string) => {
+      const r = await app.inject({ method: "POST", url: "/api/auth/login", payload: { username, password } });
+      expect(r.statusCode).toBe(200);
+      return { authorization: `Bearer ${r.json().token as string}` };
+    };
+    const aliceAuth = await login("alice", "AlicePassword123!");
+    const bobAuth = await login("bob", "BobPassword123!");
+    const guestAuth = await login("guest", "GuestPassword123!");
+
+    // Self-registration is closed by default
+    const closedReg = await app.inject({
+      method: "POST",
+      url: "/api/auth/register",
+      payload: { username: "charlie", password: "CharliePassword123!" }
+    });
+    expect(closedReg.statusCode).toBe(403);
+
+    // Viewer cannot create workspace, compile, or hit admin endpoints
+    expect((await app.inject({ method: "POST", url: "/api/workspaces", headers: guestAuth, payload: { template: "theme-3d-shader" } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url: "/api/compile", headers: guestAuth, payload: {} })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: "/api/admin/users", headers: aliceAuth })).statusCode).toBe(403);
+
+    // Developer cannot touch official.* namespace
+    expect(
+      (await app.inject({ method: "DELETE", url: "/api/registry/packages/official.arc-spaces-sidebar", headers: aliceAuth })).statusCode
+    ).toBe(403);
+    expect(
+      (await app.inject({
+        method: "POST",
+        url: "/api/workspaces/fork",
+        headers: aliceAuth,
+        payload: { sourcePackageId: "official.arc-spaces-sidebar", newId: "official.hijack", newName: "Hijack" }
+      })).statusCode
+    ).toBe(403);
+
+    // Alice creates and publishes her own plugin
+    const aliceWsRes = await app.inject({
+      method: "POST",
+      url: "/api/workspaces",
+      headers: aliceAuth,
+      payload: { template: "sidebar-override", id: "community.alice-bar", name: "Alice 侧栏" }
+    });
+    expect(aliceWsRes.statusCode).toBe(200);
+    const aliceWs = aliceWsRes.json().workspace;
+
+    const alicePub = await app.inject({
+      method: "POST",
+      url: "/api/registry/publish",
+      headers: aliceAuth,
+      payload: { manifest: aliceWs.manifest, clientTsx: aliceWs.clientTsx }
+    });
+    expect(alicePub.statusCode).toBe(200);
+
+    // Bob cannot modify, delete, build-archive, or overwrite Alice's plugin/workspace
+    expect((await app.inject({ method: "DELETE", url: "/api/workspaces/community.alice-bar", headers: bobAuth })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url: "/api/workspaces/community.alice-bar/build-archive", headers: bobAuth })).statusCode).toBe(403);
+    expect((await app.inject({ method: "DELETE", url: "/api/registry/packages/community.alice-bar", headers: bobAuth })).statusCode).toBe(403);
+    expect(
+      (await app.inject({
+        method: "POST",
+        url: "/api/registry/publish",
+        headers: bobAuth,
+        payload: { manifest: aliceWs.manifest, clientTsx: aliceWs.clientTsx }
+      })).statusCode
+    ).toBe(403);
+
+    // Alice can build-archive her own workspace for direct browser push
+    const buildRes = await app.inject({
+      method: "POST",
+      url: "/api/workspaces/community.alice-bar/build-archive",
+      headers: aliceAuth
+    });
+    expect(buildRes.statusCode).toBe(200);
+    const archiveBuf = Buffer.from(buildRes.json().archiveBase64 as string, "base64");
+    expect(unpackOmniPackage(archiveBuf).manifest.id).toBe("community.alice-bar");
+
+    // SSRF targets must be blocked on dev-push
+    for (const badUrl of [
+      "http://127.0.0.1:8791",
+      "http://localhost:8791",
+      "http://169.254.169.254/latest/meta-data",
+      "http://10.0.0.5:8791",
+      "http://192.168.1.2:8791",
+      "http://[::ffff:127.0.0.1]:8791",
+      "file:///etc/passwd"
+    ]) {
+      const r = await app.inject({
+        method: "POST",
+        url: "/api/workspaces/community.alice-bar/dev-push",
+        headers: aliceAuth,
+        payload: { hostUrl: badUrl }
+      });
+      expect(r.statusCode).toBe(400);
+    }
+
+    // Audit log captured events without leaking secrets
+    const auditRes = await app.inject({ method: "GET", url: "/api/admin/audit-logs", headers: adminAuth });
+    expect(auditRes.statusCode).toBe(200);
+    const actions = (auditRes.json().logs as Array<{ action: string }>).map((l) => l.action);
+    expect(actions).toContain("dev_push.blocked");
+    expect(actions).toContain("marketplace.publish");
+
+    await app.close();
+  });
+
+  it("blocks oversized gzip bombs and supports backward-compatible OMNI_STUDIO_PUBLISH_TOKEN", async () => {
+    const bomb = gzipSync(Buffer.alloc(65 * 1024 * 1024, 0x61));
+    expect(() => unpackOmniPackage(bomb)).toThrow(/64 MB/);
+
     const tmp = mkdtempSync(path.join(tmpdir(), "omni-studio-auth-test-"));
     tempDirs.push(tmp);
 

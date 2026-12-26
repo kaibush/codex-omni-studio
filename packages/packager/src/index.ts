@@ -30,10 +30,20 @@ export interface OmniPackageBundle {
 }
 
 const SAFE_REL_PATH = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
+const MAX_ARCHIVE_BYTES = 48 * 1024 * 1024;
+const MAX_UNZIPPED_BYTES = 64 * 1024 * 1024;
+const MAX_PACKAGE_FILES = 200;
+const MAX_REL_PATH_LENGTH = 240;
 
 export function sanitizePackageRelativePath(relPath: string): string {
   const norm = relPath.replace(/\\/g, "/").replace(/^\/+/, "").trim();
-  if (!norm || norm.includes("..") || norm.startsWith(".") || !SAFE_REL_PATH.test(norm)) {
+  if (
+    !norm ||
+    norm.length > MAX_REL_PATH_LENGTH ||
+    norm.includes("..") ||
+    norm.startsWith(".") ||
+    !SAFE_REL_PATH.test(norm)
+  ) {
     throw new Error(`Unsafe or invalid package file path: "${relPath}"`);
   }
   return norm;
@@ -62,8 +72,12 @@ export function buildOmniPackage(input: {
   if (!check.ok) {
     throw new Error(`Manifest validation failed: ${check.error}`);
   }
+  const entries = Object.entries(input.files);
+  if (entries.length > MAX_PACKAGE_FILES) {
+    throw new Error(`Package exceeds maximum file count (${MAX_PACKAGE_FILES})`);
+  }
   const cleanFiles: Record<string, OmniPackageFileEntry> = {};
-  for (const [rawPath, entry] of Object.entries(input.files)) {
+  for (const [rawPath, entry] of entries) {
     const safePath = sanitizePackageRelativePath(rawPath);
     cleanFiles[safePath] = {
       encoding: entry.encoding,
@@ -83,13 +97,19 @@ export function buildOmniPackage(input: {
 }
 
 export function unpackOmniPackage(archiveBuffer: Buffer): OmniPackageBundle {
-  if (archiveBuffer.byteLength > 48 * 1024 * 1024) {
+  if (archiveBuffer.byteLength > MAX_ARCHIVE_BYTES) {
     throw new Error("Package exceeds 48 MB maximum archive limit");
   }
-  const jsonText =
-    archiveBuffer[0] === 0x1f && archiveBuffer[1] === 0x8b
-      ? gunzipSync(archiveBuffer).toString("utf8")
-      : archiveBuffer.toString("utf8");
+  let jsonText: string;
+  if (archiveBuffer[0] === 0x1f && archiveBuffer[1] === 0x8b) {
+    try {
+      jsonText = gunzipSync(archiveBuffer, { maxOutputLength: MAX_UNZIPPED_BYTES }).toString("utf8");
+    } catch {
+      throw new Error("Package decompression failed or exceeded 64 MB safety limit");
+    }
+  } else {
+    jsonText = archiveBuffer.toString("utf8");
+  }
   const raw = JSON.parse(jsonText) as Partial<OmniPackageBundle>;
   if (raw.format !== "omni-pkg-v1" || !raw.files || typeof raw.files !== "object") {
     throw new Error("Invalid .omni-pkg archive header");
@@ -98,8 +118,12 @@ export function unpackOmniPackage(archiveBuffer: Buffer): OmniPackageBundle {
   if (!check.ok) {
     throw new Error(`Invalid package manifest: ${check.error}`);
   }
+  const rawEntries = Object.entries(raw.files);
+  if (rawEntries.length > MAX_PACKAGE_FILES) {
+    throw new Error(`Package exceeds maximum file count (${MAX_PACKAGE_FILES})`);
+  }
   const cleanFiles: Record<string, OmniPackageFileEntry> = {};
-  for (const [k, v] of Object.entries(raw.files)) {
+  for (const [k, v] of rawEntries) {
     const safePath = sanitizePackageRelativePath(k);
     if (!v || (v.encoding !== "utf8" && v.encoding !== "base64") || typeof v.content !== "string") {
       throw new Error(`Corrupted file entry "${safePath}" in package`);

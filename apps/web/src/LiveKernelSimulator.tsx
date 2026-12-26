@@ -201,6 +201,75 @@ interface SimulatorProps {
   onSelectRegionForXRay?: ((regionId: string) => void) | undefined;
 }
 
+function scopeAndSanitizeCss(rawCss: string, scopeId: string): string {
+  // Strip comments and obviously dangerous directives/values
+  let css = rawCss
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/@(?:import|charset|namespace)\b[^;]*;?/gi, "")
+    .replace(/expression\s*\(/gi, "invalid(")
+    .replace(/url\s*\(\s*(['"]?)\s*(?:javascript|vbscript|data\s*:\s*text\/html)/gi, "url($1about:blank");
+
+  // Brace-aware selector scoping so plugin CSS cannot break out of .scopeId
+  let out = "";
+  let i = 0;
+  let depth = 0;
+  while (i < css.length) {
+    const nextOpen = css.indexOf("{", i);
+    const nextClose = css.indexOf("}", i);
+    if (nextOpen === -1 && nextClose === -1) {
+      break;
+    }
+    if (nextClose !== -1 && (nextOpen === -1 || nextClose < nextOpen)) {
+      if (depth > 0) {
+        out += css.slice(i, nextClose + 1);
+        depth -= 1;
+      }
+      i = nextClose + 1;
+      continue;
+    }
+    const prelude = css.slice(i, nextOpen).trim();
+    if (!prelude) {
+      i = nextOpen + 1;
+      depth += 1;
+      out += "{";
+      continue;
+    }
+    if (prelude.startsWith("@")) {
+      // Allow safe conditional group rules (@media/@supports/@keyframes), drop others
+      if (/^@(media|supports|container|keyframes|-webkit-keyframes)\b/i.test(prelude)) {
+        out += `${prelude} {`;
+        depth += 1;
+      } else {
+        // Skip entire unknown at-rule block
+        let skipDepth = 1;
+        let j = nextOpen + 1;
+        while (j < css.length && skipDepth > 0) {
+          if (css[j] === "{") skipDepth += 1;
+          else if (css[j] === "}") skipDepth -= 1;
+          j += 1;
+        }
+        i = j;
+        continue;
+      }
+    } else {
+      const scoped = prelude
+        .split(",")
+        .map((sel) => sel.trim())
+        .filter((sel) => sel && !sel.startsWith(":root") && sel !== "html" && sel !== "body")
+        .map((sel) => (sel.startsWith(`.${scopeId}`) ? sel : `.${scopeId} ${sel}`))
+        .join(", ");
+      out += `${scoped || `.${scopeId} __blocked__`} {`;
+      depth += 1;
+    }
+    i = nextOpen + 1;
+  }
+  while (depth > 0) {
+    out += "}";
+    depth -= 1;
+  }
+  return out;
+}
+
 function pickContrastInk(hexOrColor: string | undefined): string {
   if (!hexOrColor) return "#ffffff";
   const m = hexOrColor.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
@@ -306,7 +375,7 @@ export function LiveKernelSimulator({
   // Boot a fresh OmniKernel whenever simulated data, plugin code, or enabled toggle changes
   useEffect(() => {
     let cancelled = false;
-    const nextKernel = new OmniKernel({ enforcePermissions: false });
+    const nextKernel = new OmniKernel({ enforcePermissions: true });
     setRuntimeError(null);
     setCustomTheme(null);
 
@@ -557,17 +626,7 @@ export function LiveKernelSimulator({
     const styleEl = document.createElement("style");
     styleEl.setAttribute("data-omni-sim-style", manifest.id);
     const scopeId = `sim-scope-${manifest.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-    const scopedCss = css.replace(
-      /(^|\})\s*([^{}@]+)\{/g,
-      (_, boundary: string, selectorList: string) => {
-        const prefixed = selectorList
-          .split(",")
-          .map((sel) => `.${scopeId} ${sel.trim()}`)
-          .join(", ");
-        return `${boundary}\n${prefixed} {`;
-      }
-    );
-    styleEl.textContent = scopedCss;
+    styleEl.textContent = scopeAndSanitizeCss(css, scopeId);
     container.appendChild(styleEl);
 
     return () => {

@@ -4,6 +4,7 @@ import {
   type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
 import {
+  AlertTriangle,
   ArrowUpRight,
   BookOpen,
   Code2,
@@ -13,6 +14,7 @@ import {
   History,
   Layers,
   LayoutGrid,
+  Lock,
   Moon,
   Palette,
   Pause,
@@ -22,14 +24,23 @@ import {
   RotateCcw,
   Search,
   Send,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Sun,
   Terminal,
   Trash2,
+  User,
   X
 } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AdminRbacModal,
+  AuthModal,
+  ROLE_LABELS,
+  type AuthStatusDto,
+  type AuthUserDto
+} from "./AuthPanel";
 import { CodeEditor } from "./CodeEditor";
 import { LiveKernelSimulator } from "./LiveKernelSimulator";
 import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, SpecimenShaderCanvas } from "./SpecimenStage";
@@ -39,6 +50,18 @@ type MainNavTab = "marketplace" | "themes" | "studio" | "spec";
 type MobileIdePane = "workspaces" | "editor" | "preview";
 type Polarity = "light" | "dark";
 
+interface SecurityWarningDto {
+  scope: "client" | "server";
+  pattern: string;
+  label: string;
+}
+
+interface MarketplacePackageDto extends OmniMarketplacePackageSummary {
+  ownerUserId?: string | null;
+  ownerUsername?: string | null;
+  isOfficial?: boolean;
+}
+
 interface WorkspaceDto {
   id: string;
   name: string;
@@ -47,6 +70,9 @@ interface WorkspaceDto {
   serverTs: string;
   shaderGlsl: string;
   styleCss: string;
+  ownerUserId?: string | null;
+  ownerUsername?: string | null;
+  isOfficial?: boolean;
   updatedAt: string;
 }
 
@@ -588,7 +614,6 @@ export function App() {
   const [mobileIdePane, setMobileIdePane] = useState<MobileIdePane>("editor");
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
-  const [packages, setPackages] = useState<OmniMarketplacePackageSummary[]>([]);
   const [featuredIdx, setFeaturedIdx] = useState(0);
   const [stagePointer, setStagePointer] = useState({ x: 0.5, y: 0.5 });
   const [stageLive, setStageLive] = useState<boolean>(() => defaultLiveAnimation());
@@ -598,18 +623,35 @@ export function App() {
   const [toyPointer, setToyPointer] = useState({ x: 0.5, y: 0.5 });
   const [templateDrawerOpen, setTemplateDrawerOpen] = useState(false);
 
-  const [detailPkg, setDetailPkg] = useState<OmniMarketplacePackageSummary | null>(null);
+  const [packages, setPackages] = useState<MarketplacePackageDto[]>([]);
+  const [detailPkg, setDetailPkg] = useState<MarketplacePackageDto | null>(null);
   const [previewPkg, setPreviewPkg] = useState<{
-    pkg: OmniMarketplacePackageSummary;
+    pkg: MarketplacePackageDto;
     clientMjs: string;
     styleCss?: string | undefined;
     shaderGlsl?: string | undefined;
+    securityWarnings?: SecurityWarningDto[];
   } | null>(null);
   const [versionsModal, setVersionsModal] = useState<{
-    pkg: OmniMarketplacePackageSummary;
+    pkg: MarketplacePackageDto;
     versions: PackageVersionDto[];
     loading: boolean;
   } | null>(null);
+
+  // Auth & RBAC states
+  const [authStatus, setAuthStatus] = useState<AuthStatusDto>({
+    setupRequired: false,
+    allowRegistration: false,
+    defaultRegisterRole: "viewer",
+    user: null,
+    isTokenAdmin: false
+  });
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalHint, setAuthModalHint] = useState<string | null>(null);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const currentUser = authStatus.user;
+  const canDevelop = currentUser?.role === "admin" || currentUser?.role === "developer";
+  const isAdmin = currentUser?.role === "admin";
 
   // Studio IDE states
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
@@ -619,8 +661,28 @@ export function App() {
   const [manifestDraft, setManifestDraft] = useState("");
   const [compiledMjs, setCompiledMjs] = useState("");
   const [compileErrors, setCompileErrors] = useState<string[]>([]);
-  const [hostUrl, setHostUrl] = useState("http://127.0.0.1:8791");
-  const [devToken, setDevToken] = useState("");
+  const [securityWarnings, setSecurityWarnings] = useState<SecurityWarningDto[]>([]);
+  const [pushMode, setPushMode] = useState<"proxy" | "direct">(() => {
+    try {
+      return localStorage.getItem("omni-studio-push-mode") === "direct" ? "direct" : "proxy";
+    } catch {
+      return "proxy";
+    }
+  });
+  const [hostUrl, setHostUrl] = useState(() => {
+    try {
+      return localStorage.getItem("omni-studio-host-url") || "https://omni.example.com";
+    } catch {
+      return "https://omni.example.com";
+    }
+  });
+  const [devToken, setDevToken] = useState(() => {
+    try {
+      return sessionStorage.getItem("omni-studio-dev-token") || "";
+    } catch {
+      return "";
+    }
+  });
   const [toast, setToast] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -649,7 +711,27 @@ export function App() {
   }, [polarity]);
 
   useEffect(() => {
-    const anyModalOpen = Boolean(previewPkg || detailPkg || versionsModal || templateDrawerOpen);
+    try {
+      localStorage.setItem("omni-studio-push-mode", pushMode);
+      localStorage.setItem("omni-studio-host-url", hostUrl);
+    } catch {
+      // ignore
+    }
+  }, [pushMode, hostUrl]);
+
+  useEffect(() => {
+    try {
+      if (devToken) sessionStorage.setItem("omni-studio-dev-token", devToken);
+      else sessionStorage.removeItem("omni-studio-dev-token");
+    } catch {
+      // ignore
+    }
+  }, [devToken]);
+
+  useEffect(() => {
+    const anyModalOpen = Boolean(
+      previewPkg || detailPkg || versionsModal || templateDrawerOpen || authModalOpen || adminModalOpen
+    );
     if (!anyModalOpen) return;
     const prevOverflow = document.body.style.overflow;
     const prevOverscroll = document.body.style.overscrollBehavior;
@@ -659,7 +741,7 @@ export function App() {
       document.body.style.overflow = prevOverflow;
       document.body.style.overscrollBehavior = prevOverscroll;
     };
-  }, [previewPkg, detailPkg, versionsModal, templateDrawerOpen]);
+  }, [previewPkg, detailPkg, versionsModal, templateDrawerOpen, authModalOpen, adminModalOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -675,6 +757,8 @@ export function App() {
         else if (versionsModal) setVersionsModal(null);
         else if (detailPkg) setDetailPkg(null);
         else if (templateDrawerOpen) setTemplateDrawerOpen(false);
+        else if (authModalOpen) setAuthModalOpen(false);
+        else if (adminModalOpen) setAdminModalOpen(false);
         return;
       }
       if (isEditing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -697,49 +781,127 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [previewPkg, versionsModal, detailPkg, templateDrawerOpen]);
+  }, [previewPkg, versionsModal, detailPkg, templateDrawerOpen, authModalOpen, adminModalOpen]);
+
+  const fetchAuthStatus = useCallback(async () => {
+    try {
+      const res = await fetch("./api/auth/status", { credentials: "include" });
+      if (!res.ok) return;
+      const data = (await res.json()) as AuthStatusDto;
+      setAuthStatus(data);
+    } catch {
+      // ignore transient network errors
+    }
+  }, []);
+
+  const promptLogin = useCallback((hint: string) => {
+    setAuthModalHint(hint);
+    setAuthModalOpen(true);
+  }, []);
+
+  const ensureCanDevelop = useCallback(
+    (actionLabel: string): boolean => {
+      if (!currentUser) {
+        promptLogin(`请先登录开发者或管理员账号后再执行「${actionLabel}」。`);
+        return false;
+      }
+      if (!canDevelop) {
+        showToast(`当前角色为「访客（只读）」，无法执行「${actionLabel}」，请联系管理员升级为开发者。`);
+        return false;
+      }
+      return true;
+    },
+    [currentUser, canDevelop, promptLogin, showToast]
+  );
+
+  const canManagePackage = useCallback(
+    (pkg: MarketplacePackageDto): boolean => {
+      if (!currentUser) return false;
+      if (currentUser.role === "admin") return true;
+      if (pkg.isOfficial || pkg.id.toLowerCase().startsWith("official.")) return false;
+      return pkg.ownerUserId === currentUser.id;
+    },
+    [currentUser]
+  );
+
+  const canManageWorkspace = useCallback(
+    (ws: WorkspaceDto): boolean => {
+      if (!currentUser) return false;
+      if (currentUser.role === "admin") return true;
+      if (ws.isOfficial || ws.id.toLowerCase().startsWith("official.")) return false;
+      return ws.ownerUserId === currentUser.id;
+    },
+    [currentUser]
+  );
 
   const fetchMarketplace = useCallback(async () => {
     const params = new URLSearchParams();
     if (category !== "all") params.set("category", category);
     if (query.trim()) params.set("q", query.trim());
     const res = await fetch(`./api/registry/packages?${params.toString()}`);
-    const data = (await res.json()) as { packages: OmniMarketplacePackageSummary[] };
+    const data = (await res.json()) as { packages: MarketplacePackageDto[] };
     setPackages(data.packages ?? []);
   }, [category, query]);
 
   const compileDraft = useCallback(async (clientTsx: string, serverTs: string) => {
+    if (!canDevelop) return;
     const res = await fetch("./api/compile", {
       method: "POST",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ clientTsx, serverTs })
     });
-    const data = (await res.json()) as { ok: boolean; clientMjs?: string; errors: string[] };
+    if (res.status === 401) {
+      await fetchAuthStatus();
+      return;
+    }
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      clientMjs?: string;
+      errors?: string[];
+      securityWarnings?: SecurityWarningDto[];
+    };
     if (data.ok) {
       setCompiledMjs(data.clientMjs ?? "");
       setCompileErrors([]);
+      setSecurityWarnings(data.securityWarnings ?? []);
     } else {
-      setCompileErrors(data.errors);
+      setCompileErrors(data.errors ?? ["编译失败"]);
     }
-  }, []);
+  }, [canDevelop, fetchAuthStatus]);
 
   const selectWorkspace = useCallback(
     (ws: WorkspaceDto) => {
       setActiveWs(ws);
       setManifestDraft(JSON.stringify(ws.manifest, null, 2));
+      setSecurityWarnings([]);
       void compileDraft(ws.clientTsx, ws.serverTs);
     },
     [compileDraft]
   );
 
   const fetchWorkspaces = useCallback(async () => {
-    const res = await fetch("./api/workspaces");
+    if (!currentUser) {
+      setWorkspaces([]);
+      setActiveWs(null);
+      return;
+    }
+    const res = await fetch("./api/workspaces", { credentials: "include" });
+    if (res.status === 401) {
+      setWorkspaces([]);
+      setActiveWs(null);
+      return;
+    }
     const data = (await res.json()) as { workspaces: WorkspaceDto[] };
     setWorkspaces(data.workspaces ?? []);
     if (!activeWs && data.workspaces?.[0]) {
       selectWorkspace(data.workspaces[0]);
     }
-  }, [activeWs, selectWorkspace]);
+  }, [currentUser, activeWs, selectWorkspace]);
+
+  useEffect(() => {
+    void fetchAuthStatus();
+  }, [fetchAuthStatus]);
 
   useEffect(() => {
     void fetchMarketplace();
@@ -764,19 +926,24 @@ export function App() {
     return orderedPackages[featuredIdx % orderedPackages.length] ?? orderedPackages[0];
   }, [orderedPackages, featuredIdx]);
 
-  const openMarketplaceLivePreview = async (pkg: OmniMarketplacePackageSummary) => {
+  const openMarketplaceLivePreview = async (pkg: MarketplacePackageDto) => {
     setDetailPkg(null);
     const res = await fetch(`./api/registry/packages/${encodeURIComponent(pkg.id)}`);
-    const data = (await res.json()) as { clientMjs: string; styleCss?: string };
+    const data = (await res.json()) as {
+      clientMjs: string;
+      styleCss?: string;
+      securityWarnings?: SecurityWarningDto[];
+    };
     setPreviewPkg({
       pkg,
       clientMjs: data.clientMjs,
       styleCss: data.styleCss,
-      shaderGlsl: pkg.manifest.contributes.shaders[0]?.fragmentShader ?? ""
+      shaderGlsl: pkg.manifest.contributes.shaders[0]?.fragmentShader ?? "",
+      securityWarnings: data.securityWarnings ?? []
     });
   };
 
-  const openVersionsModal = async (pkg: OmniMarketplacePackageSummary) => {
+  const openVersionsModal = async (pkg: MarketplacePackageDto) => {
     setDetailPkg(null);
     setVersionsModal({ pkg, versions: [], loading: true });
     try {
@@ -789,12 +956,41 @@ export function App() {
     }
   };
 
+  const handleDeleteMarketplacePackage = async (pkg: MarketplacePackageDto) => {
+    if (!ensureCanDevelop("下架插件")) return;
+    if (!window.confirm(`确定从广场下架「${pkg.name}」(${pkg.id}) 吗？`)) return;
+    const res = await fetch(`./api/registry/packages/${encodeURIComponent(pkg.id)}`, {
+      method: "DELETE",
+      credentials: "include"
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (res.status === 401) {
+      await fetchAuthStatus();
+      promptLogin("登录已过期，请重新登录。");
+      return;
+    }
+    if (!res.ok || !data.ok) {
+      showToast(`下架失败: ${data.error ?? `HTTP ${res.status}`}`);
+      return;
+    }
+    setDetailPkg(null);
+    await fetchMarketplace();
+    showToast(`已下架 ${pkg.id}`);
+  };
+
   const handleCreateFromTemplate = async (template: string) => {
+    if (!ensureCanDevelop("新建工程")) return;
     const res = await fetch("./api/workspaces", {
       method: "POST",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ template })
     });
+    if (res.status === 401) {
+      await fetchAuthStatus();
+      promptLogin("请先登录后新建工程。");
+      return;
+    }
     const data = (await res.json()) as { ok: boolean; workspace?: WorkspaceDto; error?: string };
     if (data.ok && data.workspace) {
       await fetchWorkspaces();
@@ -809,11 +1005,19 @@ export function App() {
   };
 
   const handleRestoreOfficialWorkspaces = async () => {
-    const res = await fetch("./api/workspaces/restore-defaults", { method: "POST" });
-    const data = (await res.json()) as {
-      ok: boolean;
+    if (!currentUser || !isAdmin) {
+      showToast("仅管理员可恢复官方示例工程");
+      return;
+    }
+    const res = await fetch("./api/workspaces/restore-defaults", {
+      method: "POST",
+      credentials: "include"
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
       restored?: number;
       workspaces?: WorkspaceDto[];
+      error?: string;
     };
     if (data.ok) {
       const next = data.workspaces ?? [];
@@ -825,16 +1029,19 @@ export function App() {
           : "官方示例工程均已存在"
       );
     } else {
-      showToast("恢复官方示例工程失败");
+      showToast(`恢复官方示例工程失败：${data.error ?? "权限不足"}`);
     }
   };
 
   const handleDeleteWorkspace = async (ws: WorkspaceDto) => {
+    if (!ensureCanDevelop("删除工程")) return;
     const res = await fetch(`./api/workspaces/${encodeURIComponent(ws.id)}`, {
-      method: "DELETE"
+      method: "DELETE",
+      credentials: "include"
     });
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
     if (!res.ok) {
-      showToast(`删除失败: ${ws.id}`);
+      showToast(`删除失败: ${data.error ?? ws.id}`);
       return;
     }
     const nextList = workspaces.filter((item) => item.id !== ws.id);
@@ -846,19 +1053,26 @@ export function App() {
     showToast(`已删除工程 ${ws.id}`);
   };
 
-  const handleForkFromMarketplace = async (pkg: OmniMarketplacePackageSummary) => {
+  const handleForkFromMarketplace = async (pkg: MarketplacePackageDto) => {
+    if (!ensureCanDevelop("派生二开")) return;
     const suffix = Math.floor(100 + Math.random() * 899);
     const newId = `custom.${pkg.id.split(".").pop() ?? "plugin"}-${suffix}`;
     const res = await fetch("./api/workspaces/fork", {
       method: "POST",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         sourcePackageId: pkg.id,
         newId,
         newName: `${pkg.name} · 二开版`,
-        author: "Studio Creator"
+        author: currentUser?.displayName || currentUser?.username || "Developer"
       })
     });
+    if (res.status === 401) {
+      await fetchAuthStatus();
+      promptLogin("请先登录后再派生二开。");
+      return;
+    }
     const data = (await res.json()) as { ok: boolean; workspace?: WorkspaceDto; error?: string };
     if (data.ok && data.workspace) {
       await fetchWorkspaces();
@@ -873,12 +1087,14 @@ export function App() {
     }
   };
 
-  const handleSaveAndCompile = async () => {
-    if (!activeWs) return;
+  const handleSaveAndCompile = async (): Promise<boolean> => {
+    if (!activeWs) return false;
+    if (!ensureCanDevelop("保存编译")) return false;
     try {
       const parsedManifest = JSON.parse(manifestDraft) as OmniPluginManifest;
       const res = await fetch(`./api/workspaces/${encodeURIComponent(activeWs.id)}`, {
         method: "PUT",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           manifest: parsedManifest,
@@ -888,10 +1104,16 @@ export function App() {
           styleCss: activeWs.styleCss
         })
       });
+      if (res.status === 401) {
+        await fetchAuthStatus();
+        promptLogin("登录已过期，请重新登录后保存。");
+        return false;
+      }
       const data = (await res.json()) as {
         ok: boolean;
         workspace?: WorkspaceDto;
         compiled?: { clientMjs?: string; errors: string[] };
+        securityWarnings?: SecurityWarningDto[];
         error?: string;
       };
       if (data.workspace) {
@@ -899,10 +1121,17 @@ export function App() {
         setManifestDraft(JSON.stringify(data.workspace.manifest, null, 2));
       }
       if (data.compiled?.clientMjs) setCompiledMjs(data.compiled.clientMjs);
+      if (data.securityWarnings) setSecurityWarnings(data.securityWarnings);
       setCompileErrors(data.compiled?.errors ?? (data.error ? [data.error] : []));
-      if (data.ok) showToast("已保存并完成实时编译");
+      if (res.ok && data.ok) {
+        showToast("已保存并完成实时编译");
+        return true;
+      }
+      if (!res.ok) showToast(`保存失败：${data.error ?? `HTTP ${res.status}`}`);
+      return false;
     } catch (err) {
       setCompileErrors([`manifest.json 语法错误: ${err instanceof Error ? err.message : String(err)}`]);
+      return false;
     }
   };
 
@@ -913,15 +1142,31 @@ export function App() {
     shaderGlsl: string;
     styleCss: string;
   }) => {
+    if (!ensureCanDevelop("发布到广场")) return;
     const res = await fetch("./api/registry/publish", {
       method: "POST",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload)
     });
-    const data = (await res.json()) as { ok: boolean; error?: string };
-    if (data.ok) {
+    if (res.status === 401) {
+      await fetchAuthStatus();
+      promptLogin("登录已过期，请重新登录后发布。");
+      return;
+    }
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      securityWarnings?: SecurityWarningDto[];
+    };
+    if (res.ok && data.ok) {
+      if (data.securityWarnings) setSecurityWarnings(data.securityWarnings);
       await fetchMarketplace();
-      showToast(`已发布 ${payload.manifest.name} (v${payload.manifest.version}) 到插件市场`);
+      const warnSuffix =
+        data.securityWarnings && data.securityWarnings.length > 0
+          ? `（检测到 ${data.securityWarnings.length} 项敏感 API 提示）`
+          : "";
+      showToast(`已发布 ${payload.manifest.name} (v${payload.manifest.version}) 到插件市场${warnSuffix}`);
     } else {
       showToast(`发布失败: ${data.error ?? "校验未通过"}`);
     }
@@ -949,15 +1194,18 @@ export function App() {
     shaderGlsl: string;
     styleCss: string;
   }) => {
+    if (!ensureCanDevelop("转为代码工程")) return;
     const res = await fetch("./api/workspaces", {
       method: "POST",
+      credentials: "include",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ template: "theme-3d-shader" })
     });
-    const created = (await res.json()) as { ok: boolean; workspace?: WorkspaceDto };
-    if (created.ok && created.workspace) {
+    const created = (await res.json()) as { ok: boolean; workspace?: WorkspaceDto; error?: string };
+    if (res.ok && created.ok && created.workspace) {
       const savedRes = await fetch(`./api/workspaces/${encodeURIComponent(created.workspace.id)}`, {
         method: "PUT",
+        credentials: "include",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           manifest: { ...payload.manifest, id: created.workspace.id },
@@ -974,18 +1222,75 @@ export function App() {
       setEditorFile("style");
       setMobileIdePane("editor");
       showToast("已将可视化主题转为完整代码工程");
+    } else {
+      showToast(`转换失败：${created.error ?? `HTTP ${res.status}`}`);
     }
   };
 
   const handleHotPushToHost = async () => {
     if (!activeWs) return;
-    await handleSaveAndCompile();
+    if (!ensureCanDevelop("热推到真机")) return;
+    const savedOk = await handleSaveAndCompile();
+    if (!savedOk) return;
+    const trimmedHost = hostUrl.trim().replace(/\/$/, "");
+    if (!trimmedHost) {
+      showToast("请填写目标 Codex Omni 宿主地址");
+      return;
+    }
+
     try {
+      if (pushMode === "direct") {
+        // Direct browser push: server compiles & signs .omni-pkg, browser PUTs directly to local/LAN host
+        const buildRes = await fetch(
+          `./api/workspaces/${encodeURIComponent(activeWs.id)}/build-archive`,
+          {
+            method: "POST",
+            credentials: "include"
+          }
+        );
+        const buildData = (await buildRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          sha256?: string;
+          archiveBase64?: string;
+          error?: string;
+        };
+        if (!buildRes.ok || !buildData.ok || !buildData.archiveBase64) {
+          showToast(`打包失败：${buildData.error ?? `HTTP ${buildRes.status}`}`);
+          return;
+        }
+        const binStr = atob(buildData.archiveBase64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        const pushRes = await fetch(`${trimmedHost}/api/plugins/_dev/hot-push`, {
+          method: "PUT",
+          headers: {
+            "content-type": "application/octet-stream",
+            ...(devToken.trim() ? { authorization: `Bearer ${devToken.trim()}` } : {})
+          },
+          body: bytes
+        });
+        if (!pushRes.ok) {
+          const text = await pushRes.text().catch(() => "");
+          showToast(
+            `浏览器直推被宿主拒绝 (${pushRes.status})：${text.slice(0, 120) || pushRes.statusText}`
+          );
+          return;
+        }
+        showToast(`已通过浏览器直推至 ${trimmedHost} (SHA256: ${buildData.sha256?.slice(0, 10)})`);
+        return;
+      }
+
       const res = await fetch(`./api/workspaces/${encodeURIComponent(activeWs.id)}/dev-push`, {
         method: "POST",
+        credentials: "include",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ hostUrl, devToken })
+        body: JSON.stringify({ hostUrl: trimmedHost, devToken: devToken.trim() })
       });
+      if (res.status === 401) {
+        await fetchAuthStatus();
+        promptLogin("登录已过期，请重新登录后热推。");
+        return;
+      }
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         sha256?: string;
@@ -993,12 +1298,16 @@ export function App() {
         message?: string;
       };
       if (res.ok && data.ok) {
-        showToast(`已热推送至宿主 ${hostUrl} (SHA256: ${data.sha256?.slice(0, 10)})`);
+        showToast(`已热推送至宿主 ${trimmedHost} (SHA256: ${data.sha256?.slice(0, 10)})`);
       } else {
         showToast(`热推失败：${data.error ?? data.message ?? `HTTP ${res.status}`}`);
       }
     } catch (err) {
-      showToast(`热推请求失败：${err instanceof Error ? err.message : "网络异常"}`);
+      showToast(
+        pushMode === "direct"
+          ? `浏览器直推失败：目标宿主可能未启动或未放行 CORS (${err instanceof Error ? err.message : "网络异常"})`
+          : `热推请求失败：${err instanceof Error ? err.message : "网络异常"}`
+      );
     }
   };
 
@@ -1061,6 +1370,35 @@ export function App() {
             >
               {polarity === "light" ? <Moon size={16} /> : <Sun size={16} />}
             </button>
+            {currentUser ? (
+              <button
+                type="button"
+                className="btn-hairline sm auth-user-btn"
+                onClick={() => {
+                  setAuthModalHint(null);
+                  setAuthModalOpen(true);
+                }}
+                title={`${currentUser.displayName} (@${currentUser.username}) · ${ROLE_LABELS[currentUser.role]}`}
+              >
+                <ShieldCheck size={14} aria-hidden="true" />
+                <span className="sim-lbl-full">{currentUser.displayName}</span>
+                <span className={`role-mini role-${currentUser.role}`}>
+                  {ROLE_LABELS[currentUser.role]}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-hairline sm"
+                onClick={() => {
+                  setAuthModalHint(null);
+                  setAuthModalOpen(true);
+                }}
+              >
+                <User size={14} aria-hidden="true" />
+                <span>{authStatus.setupRequired ? "初始化" : "登录"}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setNav("themes")}
@@ -1388,10 +1726,44 @@ export function App() {
         </main>
       ) : null}
 
-      {/* TAB 3: FULL-STACK PLUGIN IDE */}
+      {/* TAB 3: FULL-STACK PLUGIN IDE (requires login) */}
       {nav === "studio" ? (
         <main className="ide-shell">
-          <div className="mobile-ide-bar" role="tablist" aria-label="创作台视图切换">
+          {!currentUser ? (
+            <div className="ide-auth-gate">
+              <div className="ide-auth-card">
+                <div className="spec-card-ico">
+                  <Lock size={20} aria-hidden="true" />
+                </div>
+                <h2>登录以进入创作台</h2>
+                <p>
+                  插件广场与主题规范可免登录自由浏览；新建/修改工程、实时编译、热推到真机及上架发布需要开发者或管理员身份。
+                </p>
+                <div className="auth-actions" style={{ justifyContent: "center" }}>
+                  <button
+                    type="button"
+                    className="btn-obsidian"
+                    onClick={() => {
+                      setAuthModalHint(null);
+                      setAuthModalOpen(true);
+                    }}
+                  >
+                    <User size={15} />
+                    <span>{authStatus.setupRequired ? "初始化管理员账号" : "立即登录"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-hairline"
+                    onClick={() => setNav("marketplace")}
+                  >
+                    返回插件广场
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="mobile-ide-bar" role="tablist" aria-label="创作台视图切换">
             <button
               type="button"
               role="tab"
@@ -1432,7 +1804,8 @@ export function App() {
                   type="button"
                   onClick={() => void handleRestoreOfficialWorkspaces()}
                   className="ide-mini-link"
-                  title="恢复已删除的官方示例工程"
+                  title={isAdmin ? "恢复已删除的官方示例工程" : "仅管理员可恢复官方示例"}
+                  disabled={!isAdmin}
                 >
                   <RotateCcw size={12} />
                   <span>恢复官方</span>
@@ -1491,16 +1864,21 @@ export function App() {
                         className="ws-item-main"
                       >
                         <div className="ws-name">{ws.name}</div>
-                        <div className="ws-id">{ws.id}</div>
+                        <div className="ws-id">
+                          {ws.id}
+                          {ws.isOfficial ? " · 官方只读" : ws.ownerUsername ? ` · @${ws.ownerUsername}` : ""}
+                        </div>
                       </button>
-                      <button
-                        type="button"
-                        aria-label={`删除工程 ${ws.name}`}
-                        onClick={() => void handleDeleteWorkspace(ws)}
-                        className="ws-del-btn"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {canManageWorkspace(ws) ? (
+                        <button
+                          type="button"
+                          aria-label={`删除工程 ${ws.name}`}
+                          onClick={() => void handleDeleteWorkspace(ws)}
+                          className="ws-del-btn"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      ) : null}
                     </div>
                   ))
                 )}
@@ -1565,9 +1943,25 @@ export function App() {
                     </div>
 
                     <div className="ide-action-row">
+                      {!canManageWorkspace(activeWs) ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const pkg = packages.find((p) => p.id === activeWs.id);
+                            if (pkg) void handleForkFromMarketplace(pkg);
+                            else showToast("请先从市场派生该官方工程再编辑");
+                          }}
+                          className="btn-hairline sm"
+                          title="官方示例或其他开发者工程只读，点击派生为自己的可编辑副本"
+                        >
+                          <GitFork size={14} />
+                          <span>派生编辑</span>
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => void handleSaveAndCompile()}
+                        disabled={!canDevelop || !canManageWorkspace(activeWs)}
                         className="btn-hairline sm"
                       >
                         <Terminal size={14} />
@@ -1576,6 +1970,7 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => void handlePublishToMarketplace()}
+                        disabled={!canDevelop || !canManageWorkspace(activeWs)}
                         className="btn-obsidian sm"
                       >
                         <Rocket size={14} />
@@ -1633,30 +2028,66 @@ export function App() {
                     </div>
                   ) : null}
 
+                  {securityWarnings.length > 0 ? (
+                    <div className="security-warn-banner" role="status">
+                      <AlertTriangle size={14} aria-hidden="true" />
+                      <span>
+                        安全提示：当前代码包含敏感能力（
+                        {securityWarnings.map((w) => `${w.scope}:${w.label}`).join("、")}
+                        ），请确认来源可信。
+                      </span>
+                    </div>
+                  ) : null}
+
                   <div className="devlink-bar">
-                    <span className="devlink-label">
-                      <Send size={13} aria-hidden="true" /> 热推
-                    </span>
+                    <div className="push-mode-switch" role="tablist" aria-label="热推模式">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={pushMode === "proxy"}
+                        className={pushMode === "proxy" ? "active" : ""}
+                        onClick={() => setPushMode("proxy")}
+                        title="通过 Studio 服务端安全代理推送到公网 HTTPS 宿主（防 SSRF + 审计）"
+                      >
+                        服务端代理
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={pushMode === "direct"}
+                        className={pushMode === "direct" ? "active" : ""}
+                        onClick={() => setPushMode("direct")}
+                        title="服务端打包签名后，由当前浏览器直连你的本机 127.0.0.1:8791"
+                      >
+                        浏览器直推
+                      </button>
+                    </div>
                     <input
                       type="url"
                       value={hostUrl}
                       onChange={(e) => setHostUrl(e.target.value)}
-                      placeholder="Codex Omni 地址 (如 http://127.0.0.1:8791)"
+                      placeholder={
+                        pushMode === "direct"
+                          ? "本机宿主地址 (如 http://127.0.0.1:8791)"
+                          : "公网 HTTPS 宿主地址 (如 https://omni.example.com)"
+                      }
                       aria-label="目标宿主地址"
                     />
                     <input
                       type="password"
                       value={devToken}
                       onChange={(e) => setDevToken(e.target.value)}
-                      placeholder="宿主 Dev Token（需认证时必填）"
+                      placeholder="宿主 Dev Token（必填）"
                       aria-label="热推令牌"
                     />
                     <button
                       type="button"
+                      disabled={!canDevelop || !canManageWorkspace(activeWs)}
                       onClick={() => void handleHotPushToHost()}
                       className="btn-obsidian sm"
                     >
-                      热推到真机
+                      <Send size={13} aria-hidden="true" />
+                      <span>热推到真机</span>
                     </button>
                   </div>
                 </>
@@ -1712,6 +2143,8 @@ export function App() {
               )}
             </section>
           </div>
+            </>
+          )}
         </main>
       ) : null}
 
@@ -1891,6 +2324,16 @@ export function App() {
                 <Download size={14} />
                 <span>下载</span>
               </a>
+              {canManagePackage(detailPkg) ? (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteMarketplacePackage(detailPkg)}
+                  className="btn-quiet sm danger-ghost"
+                >
+                  <Trash2 size={14} />
+                  <span>下架</span>
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
@@ -1985,6 +2428,19 @@ export function App() {
                 </span>
               </div>
             </div>
+            {previewPkg.securityWarnings && previewPkg.securityWarnings.length > 0 ? (
+              <div className="security-warn-banner" role="status" style={{ marginBottom: 8 }}>
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>
+                  该插件包含敏感 API（
+                  {previewPkg.securityWarnings.map((w) => `${w.scope}:${w.label}`).join("、")}
+                  ）。
+                  {!previewPkg.pkg.isOfficial && !previewPkg.pkg.id.startsWith("official.")
+                    ? " 第三方插件代码会在当前浏览器预览上下文运行，请确认可信。"
+                    : ""}
+                </span>
+              </div>
+            ) : null}
             <LiveKernelSimulator
               manifest={previewPkg.pkg.manifest}
               compiledClientMjs={previewPkg.clientMjs}
@@ -2052,6 +2508,39 @@ export function App() {
             )}
           </div>
         </div>
+      ) : null}
+
+      {/* Auth & Account Modal */}
+      {authModalOpen ? (
+        <AuthModal
+          status={authStatus}
+          initialMessage={authModalHint}
+          onClose={() => setAuthModalOpen(false)}
+          onAuthenticated={async (user) => {
+            await fetchAuthStatus();
+            await fetchWorkspaces();
+            showToast(`欢迎，${user.displayName}（${ROLE_LABELS[user.role]}）`);
+          }}
+          onLogout={async () => {
+            await fetch("./api/auth/logout", { method: "POST", credentials: "include" });
+            await fetchAuthStatus();
+            setWorkspaces([]);
+            setActiveWs(null);
+            setAuthModalOpen(false);
+            showToast("已退出登录");
+          }}
+          onOpenAdmin={() => setAdminModalOpen(true)}
+        />
+      ) : null}
+
+      {/* Admin RBAC & Audit Logs Modal */}
+      {adminModalOpen && currentUser?.role === "admin" ? (
+        <AdminRbacModal
+          currentUserId={currentUser.id}
+          onClose={() => setAdminModalOpen(false)}
+          onSettingsChanged={fetchAuthStatus}
+          onToast={showToast}
+        />
       ) : null}
 
       {/* Mobile Bottom Navigation Bar */}

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -12,7 +13,46 @@ import {
   type OmniPackageFileEntry
 } from "@omni-studio/packager";
 import { compilePluginSources } from "./compiler.js";
+import {
+  generateSessionToken,
+  hashPassword,
+  hashSessionToken,
+  SESSION_TTL_MS,
+  type StudioRole
+} from "./security.js";
 import { OFFICIAL_SEED_PLUGINS, OFFICIAL_THEME_CATALOG_PACKAGES } from "./seeds.js";
+
+export interface StudioUserRecord {
+  id: string;
+  username: string;
+  displayName: string;
+  role: StudioRole;
+  disabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface StudioAuditLogRecord {
+  id: number;
+  actorId: string | null;
+  actorUsername: string;
+  action: string;
+  target: string;
+  detail: string;
+  createdAt: string;
+}
+
+export interface StudioSettingsRecord {
+  allowRegistration: boolean;
+  defaultRegisterRole: "viewer" | "developer";
+}
+
+export interface StudioMarketplacePackageDto extends OmniMarketplacePackageSummary {
+  ownerUserId: string | null;
+  ownerUsername: string | null;
+  isOfficial: boolean;
+}
 
 export interface StudioWorkspaceRecord {
   id: string;
@@ -22,6 +62,9 @@ export interface StudioWorkspaceRecord {
   serverTs: string;
   shaderGlsl: string;
   styleCss: string;
+  ownerUserId: string | null;
+  ownerUsername: string | null;
+  isOfficial: boolean;
   updatedAt: string;
 }
 
@@ -87,9 +130,56 @@ export class StudioDatabaseStore {
         server_ts TEXT NOT NULL,
         shader_glsl TEXT NOT NULL,
         style_css TEXT NOT NULL,
+        owner_user_id TEXT,
         updated_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS studio_users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
+        display_name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('admin', 'developer', 'viewer')),
+        disabled INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_login_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS studio_sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES studio_users(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS studio_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS studio_audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        actor_id TEXT,
+        actor_username TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target TEXT NOT NULL,
+        detail TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
     `);
+
+    this.ensureColumn("marketplace_packages", "owner_user_id", "TEXT");
+    this.ensureColumn("studio_workspaces", "owner_user_id", "TEXT");
+  }
+
+  private ensureColumn(table: string, column: string, definition: string): void {
+    const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === column)) {
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
   }
 
   async ensureSeeded(): Promise<void> {
@@ -122,7 +212,7 @@ export class StudioDatabaseStore {
           manifest: seed.manifest,
           files
         });
-        this.publishArchive(archiveBuffer);
+        this.publishArchive(archiveBuffer, null);
       }
 
       const existingWs = this.db
@@ -136,7 +226,8 @@ export class StudioDatabaseStore {
           clientTsx: seed.clientTsx,
           serverTs: seed.serverTs ?? "",
           shaderGlsl: seed.manifest.contributes.shaders[0]?.fragmentShader ?? seed.shaderGlsl ?? "",
-          styleCss: seed.styleCss ?? ""
+          styleCss: seed.styleCss ?? "",
+          ownerUserId: null
         });
       }
     }
@@ -154,12 +245,12 @@ export class StudioDatabaseStore {
           manifest: themePkg.manifest,
           files
         });
-        this.publishArchive(archiveBuffer);
+        this.publishArchive(archiveBuffer, null);
       }
     }
   }
 
-  publishArchive(archiveBuffer: Buffer): OmniMarketplacePackageSummary {
+  publishArchive(archiveBuffer: Buffer, ownerUserId: string | null = null): StudioMarketplacePackageDto {
     const bundle = unpackOmniPackage(archiveBuffer);
     const { manifest, sha256 } = bundle;
     const now = new Date().toISOString();
@@ -176,8 +267,8 @@ export class StudioDatabaseStore {
       .prepare(
         `INSERT INTO marketplace_packages (
           id, name, en_name, latest_version, kind, category, author, description,
-          tags_json, permissions_json, overrides_json, manifest_json, sha256, downloads, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT downloads FROM marketplace_packages WHERE id = ?), 0), ?)
+          tags_json, permissions_json, overrides_json, manifest_json, sha256, downloads, owner_user_id, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT downloads FROM marketplace_packages WHERE id = ?), 0), ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           name = excluded.name,
           en_name = excluded.en_name,
@@ -191,6 +282,7 @@ export class StudioDatabaseStore {
           overrides_json = excluded.overrides_json,
           manifest_json = excluded.manifest_json,
           sha256 = excluded.sha256,
+          owner_user_id = COALESCE(marketplace_packages.owner_user_id, excluded.owner_user_id),
           updated_at = excluded.updated_at`
       )
       .run(
@@ -208,6 +300,7 @@ export class StudioDatabaseStore {
         JSON.stringify(manifest),
         sha256,
         manifest.id,
+        ownerUserId,
         now
       );
 
@@ -225,9 +318,14 @@ export class StudioDatabaseStore {
   listMarketplacePackages(filter?: {
     category?: string | undefined;
     query?: string | undefined;
-  }): OmniMarketplacePackageSummary[] {
+  }): StudioMarketplacePackageDto[] {
     const rows = this.db
-      .prepare("SELECT * FROM marketplace_packages ORDER BY downloads DESC, updated_at DESC")
+      .prepare(
+        `SELECT p.*, u.username AS owner_username
+         FROM marketplace_packages p
+         LEFT JOIN studio_users u ON u.id = p.owner_user_id
+         ORDER BY p.downloads DESC, p.updated_at DESC`
+      )
       .all() as Array<Record<string, unknown>>;
 
     const q = filter?.query?.trim().toLowerCase() ?? "";
@@ -247,9 +345,14 @@ export class StudioDatabaseStore {
       });
   }
 
-  getMarketplacePackage(id: string): OmniMarketplacePackageSummary | null {
+  getMarketplacePackage(id: string): StudioMarketplacePackageDto | null {
     const row = this.db
-      .prepare("SELECT * FROM marketplace_packages WHERE id = ?")
+      .prepare(
+        `SELECT p.*, u.username AS owner_username
+         FROM marketplace_packages p
+         LEFT JOIN studio_users u ON u.id = p.owner_user_id
+         WHERE p.id = ?`
+      )
       .get(id) as Record<string, unknown> | undefined;
     return row ? this.rowToSummary(row) : null;
   }
@@ -317,46 +420,69 @@ export class StudioDatabaseStore {
     return buf ? unpackOmniPackage(buf) : null;
   }
 
-  listWorkspaces(): StudioWorkspaceRecord[] {
-    const rows = this.db
-      .prepare("SELECT * FROM studio_workspaces ORDER BY updated_at DESC")
-      .all() as Array<Record<string, unknown>>;
-    return rows.map((r) => ({
-      id: String(r.id),
-      name: String(r.name),
-      manifest: JSON.parse(String(r.manifest_json)) as OmniPluginManifest,
-      clientTsx: String(r.client_tsx),
-      serverTs: String(r.server_ts),
-      shaderGlsl: String(r.shader_glsl),
-      styleCss: String(r.style_css),
-      updatedAt: String(r.updated_at)
-    }));
+  listWorkspaces(viewer?: { userId: string; isAdmin: boolean }): StudioWorkspaceRecord[] {
+    const rows = (
+      viewer && !viewer.isAdmin
+        ? this.db
+            .prepare(
+              `SELECT w.*, u.username AS owner_username
+               FROM studio_workspaces w
+               LEFT JOIN studio_users u ON u.id = w.owner_user_id
+               WHERE w.owner_user_id = ? OR w.owner_user_id IS NULL
+               ORDER BY w.updated_at DESC`
+            )
+            .all(viewer.userId)
+        : this.db
+            .prepare(
+              `SELECT w.*, u.username AS owner_username
+               FROM studio_workspaces w
+               LEFT JOIN studio_users u ON u.id = w.owner_user_id
+               ORDER BY w.updated_at DESC`
+            )
+            .all()
+    ) as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToWorkspace(r));
   }
 
   getWorkspace(id: string): StudioWorkspaceRecord | null {
     const r = this.db
-      .prepare("SELECT * FROM studio_workspaces WHERE id = ?")
+      .prepare(
+        `SELECT w.*, u.username AS owner_username
+         FROM studio_workspaces w
+         LEFT JOIN studio_users u ON u.id = w.owner_user_id
+         WHERE w.id = ?`
+      )
       .get(id) as Record<string, unknown> | undefined;
-    if (!r) return null;
+    return r ? this.rowToWorkspace(r) : null;
+  }
+
+  private rowToWorkspace(r: Record<string, unknown>): StudioWorkspaceRecord {
+    const id = String(r.id);
+    const ownerUserId = r.owner_user_id ? String(r.owner_user_id) : null;
     return {
-      id: String(r.id),
+      id,
       name: String(r.name),
       manifest: JSON.parse(String(r.manifest_json)) as OmniPluginManifest,
       clientTsx: String(r.client_tsx),
       serverTs: String(r.server_ts),
       shaderGlsl: String(r.shader_glsl),
       styleCss: String(r.style_css),
+      ownerUserId,
+      ownerUsername: r.owner_username ? String(r.owner_username) : null,
+      isOfficial: id.toLowerCase().startsWith("official."),
       updatedAt: String(r.updated_at)
     };
   }
 
-  saveWorkspace(input: Omit<StudioWorkspaceRecord, "updatedAt">): StudioWorkspaceRecord {
+  saveWorkspace(
+    input: Omit<StudioWorkspaceRecord, "updatedAt" | "ownerUsername" | "isOfficial">
+  ): StudioWorkspaceRecord {
     const now = new Date().toISOString();
     this.db
       .prepare(
         `INSERT INTO studio_workspaces (
-          id, name, manifest_json, client_tsx, server_ts, shader_glsl, style_css, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          id, name, manifest_json, client_tsx, server_ts, shader_glsl, style_css, owner_user_id, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           name = excluded.name,
           manifest_json = excluded.manifest_json,
@@ -364,6 +490,7 @@ export class StudioDatabaseStore {
           server_ts = excluded.server_ts,
           shader_glsl = excluded.shader_glsl,
           style_css = excluded.style_css,
+          owner_user_id = COALESCE(studio_workspaces.owner_user_id, excluded.owner_user_id),
           updated_at = excluded.updated_at`
       )
       .run(
@@ -374,6 +501,7 @@ export class StudioDatabaseStore {
         input.serverTs,
         input.shaderGlsl,
         input.styleCss,
+        input.ownerUserId,
         now
       );
     return this.getWorkspace(input.id)!;
@@ -384,10 +512,242 @@ export class StudioDatabaseStore {
     return Number(result.changes) > 0;
   }
 
-  private rowToSummary(row: Record<string, unknown>): OmniMarketplacePackageSummary {
+  // --- Users, Sessions, Settings & Audit Logs (RBAC) ---
+
+  countUsers(): number {
+    const row = this.db.prepare("SELECT COUNT(*) AS cnt FROM studio_users").get() as { cnt: number };
+    return Number(row.cnt ?? 0);
+  }
+
+  countActiveAdmins(): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS cnt FROM studio_users WHERE role = 'admin' AND disabled = 0")
+      .get() as { cnt: number };
+    return Number(row.cnt ?? 0);
+  }
+
+  listUsers(): StudioUserRecord[] {
+    const rows = this.db
+      .prepare("SELECT id, username, display_name, role, disabled, created_at, updated_at, last_login_at FROM studio_users ORDER BY created_at ASC")
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((r) => this.rowToUser(r));
+  }
+
+  getUserById(id: string): StudioUserRecord | null {
+    const row = this.db
+      .prepare("SELECT id, username, display_name, role, disabled, created_at, updated_at, last_login_at FROM studio_users WHERE id = ?")
+      .get(id) as Record<string, unknown> | undefined;
+    return row ? this.rowToUser(row) : null;
+  }
+
+  getUserAuthByUsername(username: string): (StudioUserRecord & { passwordHash: string }) | null {
+    const row = this.db
+      .prepare("SELECT * FROM studio_users WHERE username = ?")
+      .get(username.trim().toLowerCase()) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return { ...this.rowToUser(row), passwordHash: String(row.password_hash) };
+  }
+
+  getUserAuthById(id: string): (StudioUserRecord & { passwordHash: string }) | null {
+    const row = this.db
+      .prepare("SELECT * FROM studio_users WHERE id = ?")
+      .get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return { ...this.rowToUser(row), passwordHash: String(row.password_hash) };
+  }
+
+  createUser(input: {
+    username: string;
+    displayName?: string | undefined;
+    password: string;
+    role: StudioRole;
+  }): StudioUserRecord {
+    const id = `usr_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    const now = new Date().toISOString();
+    const username = input.username.trim().toLowerCase();
+    const displayName = (input.displayName ?? "").trim() || username;
+    const passwordHash = hashPassword(input.password);
+    this.db
+      .prepare(
+        `INSERT INTO studio_users (id, username, display_name, password_hash, role, disabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 0, ?, ?)`
+      )
+      .run(id, username, displayName, passwordHash, input.role, now, now);
+    return this.getUserById(id)!;
+  }
+
+  updateUser(
+    id: string,
+    patch: {
+      displayName?: string | undefined;
+      role?: StudioRole | undefined;
+      disabled?: boolean | undefined;
+      password?: string | undefined;
+    }
+  ): StudioUserRecord | null {
+    const existing = this.getUserById(id);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    const nextDisplay = patch.displayName !== undefined ? patch.displayName.trim() || existing.username : existing.displayName;
+    const nextRole = patch.role ?? existing.role;
+    const nextDisabled = patch.disabled !== undefined ? (patch.disabled ? 1 : 0) : existing.disabled ? 1 : 0;
+    if (patch.password !== undefined) {
+      this.db
+        .prepare(
+          `UPDATE studio_users SET display_name = ?, role = ?, disabled = ?, password_hash = ?, updated_at = ? WHERE id = ?`
+        )
+        .run(nextDisplay, nextRole, nextDisabled, hashPassword(patch.password), now, id);
+    } else {
+      this.db
+        .prepare(
+          `UPDATE studio_users SET display_name = ?, role = ?, disabled = ?, updated_at = ? WHERE id = ?`
+        )
+        .run(nextDisplay, nextRole, nextDisabled, now, id);
+    }
+    if (nextDisabled === 1) {
+      this.revokeUserSessions(id);
+    }
+    return this.getUserById(id);
+  }
+
+  deleteUser(id: string): boolean {
+    const result = this.db.prepare("DELETE FROM studio_users WHERE id = ?").run(id);
+    return Number(result.changes) > 0;
+  }
+
+  touchUserLogin(id: string): void {
+    this.db
+      .prepare("UPDATE studio_users SET last_login_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), id);
+  }
+
+  createSession(userId: string): { token: string; expiresAt: string } {
+    // Opportunistically purge expired sessions
+    this.db.prepare("DELETE FROM studio_sessions WHERE expires_at <= ?").run(new Date().toISOString());
+    const token = generateSessionToken();
+    const tokenHash = hashSessionToken(token);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+    this.db
+      .prepare("INSERT INTO studio_sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .run(tokenHash, userId, expiresAt, now.toISOString());
+    return { token, expiresAt };
+  }
+
+  getUserBySessionToken(token: string): StudioUserRecord | null {
+    const tokenHash = hashSessionToken(token);
+    const row = this.db
+      .prepare(
+        `SELECT u.id, u.username, u.display_name, u.role, u.disabled, u.created_at, u.updated_at, u.last_login_at, s.expires_at
+         FROM studio_sessions s
+         JOIN studio_users u ON u.id = s.user_id
+         WHERE s.token_hash = ?`
+      )
+      .get(tokenHash) as (Record<string, unknown> & { expires_at: string }) | undefined;
+    if (!row) return null;
+    if (row.expires_at <= new Date().toISOString() || Number(row.disabled) === 1) {
+      this.db.prepare("DELETE FROM studio_sessions WHERE token_hash = ?").run(tokenHash);
+      return null;
+    }
+    return this.rowToUser(row);
+  }
+
+  revokeSessionToken(token: string): void {
+    this.db.prepare("DELETE FROM studio_sessions WHERE token_hash = ?").run(hashSessionToken(token));
+  }
+
+  revokeUserSessions(userId: string, exceptToken?: string): void {
+    if (exceptToken) {
+      this.db
+        .prepare("DELETE FROM studio_sessions WHERE user_id = ? AND token_hash != ?")
+        .run(userId, hashSessionToken(exceptToken));
+    } else {
+      this.db.prepare("DELETE FROM studio_sessions WHERE user_id = ?").run(userId);
+    }
+  }
+
+  getSettings(): StudioSettingsRecord {
+    const rows = this.db.prepare("SELECT key, value FROM studio_settings").all() as Array<{
+      key: string;
+      value: string;
+    }>;
+    const map = new Map(rows.map((r) => [r.key, r.value]));
+    return {
+      allowRegistration: map.get("allow_registration") === "true",
+      defaultRegisterRole: map.get("default_register_role") === "developer" ? "developer" : "viewer"
+    };
+  }
+
+  updateSettings(patch: Partial<StudioSettingsRecord>): StudioSettingsRecord {
+    const now = new Date().toISOString();
+    const stmt = this.db.prepare(
+      `INSERT INTO studio_settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    );
+    if (patch.allowRegistration !== undefined) {
+      stmt.run("allow_registration", patch.allowRegistration ? "true" : "false", now);
+    }
+    if (patch.defaultRegisterRole !== undefined) {
+      stmt.run("default_register_role", patch.defaultRegisterRole, now);
+    }
+    return this.getSettings();
+  }
+
+  appendAuditLog(entry: {
+    actorId: string | null;
+    actorUsername: string;
+    action: string;
+    target: string;
+    detail?: string;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO studio_audit_logs (actor_id, actor_username, action, target, detail, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        entry.actorId,
+        entry.actorUsername,
+        entry.action,
+        entry.target,
+        (entry.detail ?? "").slice(0, 400),
+        new Date().toISOString()
+      );
+  }
+
+  listAuditLogs(limit = 100): StudioAuditLogRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM studio_audit_logs ORDER BY id DESC LIMIT ?")
+      .all(Math.max(1, Math.min(200, limit))) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      id: Number(r.id),
+      actorId: r.actor_id ? String(r.actor_id) : null,
+      actorUsername: String(r.actor_username),
+      action: String(r.action),
+      target: String(r.target),
+      detail: String(r.detail),
+      createdAt: String(r.created_at)
+    }));
+  }
+
+  private rowToUser(row: Record<string, unknown>): StudioUserRecord {
+    return {
+      id: String(row.id),
+      username: String(row.username),
+      displayName: String(row.display_name),
+      role: String(row.role) as StudioRole,
+      disabled: Number(row.disabled) === 1,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      lastLoginAt: row.last_login_at ? String(row.last_login_at) : null
+    };
+  }
+
+  private rowToSummary(row: Record<string, unknown>): StudioMarketplacePackageDto {
     const id = String(row.id);
     const version = String(row.latest_version);
     const manifest = JSON.parse(String(row.manifest_json)) as OmniPluginManifest;
+    const ownerUserId = row.owner_user_id ? String(row.owner_user_id) : null;
     return {
       id,
       name: String(row.name),
@@ -405,6 +765,9 @@ export class StudioDatabaseStore {
       sha256: String(row.sha256),
       downloads: Number(row.downloads ?? 0),
       updatedAt: String(row.updated_at),
+      ownerUserId,
+      ownerUsername: row.owner_username ? String(row.owner_username) : null,
+      isOfficial: id.toLowerCase().startsWith("official."),
       manifest
     };
   }
