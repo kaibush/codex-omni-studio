@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@codex-omni/plugin-sdk": "workspace:*",
+    "lucide-react": "^1.96.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },
