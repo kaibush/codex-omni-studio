@@ -12,7 +12,7 @@ import {
   type OmniPackageFileEntry
 } from "@omni-studio/packager";
 import { compilePluginSources } from "./compiler.js";
-import { OFFICIAL_SEED_PLUGINS } from "./seeds.js";
+import { OFFICIAL_SEED_PLUGINS, OFFICIAL_THEME_CATALOG_PACKAGES } from "./seeds.js";
 
 export interface StudioWorkspaceRecord {
   id: string;
@@ -138,6 +138,23 @@ export class StudioDatabaseStore {
           shaderGlsl: seed.manifest.contributes.shaders[0]?.fragmentShader ?? seed.shaderGlsl ?? "",
           styleCss: seed.styleCss ?? ""
         });
+      }
+    }
+
+    // Seed all 35 official theme suites into the Marketplace Registry (no IDE workspace clutter)
+    for (const themePkg of OFFICIAL_THEME_CATALOG_PACKAGES) {
+      const existingVersion = this.db
+        .prepare("SELECT 1 FROM marketplace_versions WHERE package_id = ? AND version = ?")
+        .get(themePkg.manifest.id, themePkg.manifest.version);
+      if (!existingVersion) {
+        const files: Record<string, OmniPackageFileEntry> = {
+          "src/client.tsx": { encoding: "utf8", content: themePkg.clientTsx }
+        };
+        const { archiveBuffer } = buildOmniPackage({
+          manifest: themePkg.manifest,
+          files
+        });
+        this.publishArchive(archiveBuffer);
       }
     }
   }

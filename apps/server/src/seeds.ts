@@ -1,4 +1,5 @@
 import {
+  ALL_36_OMNI_THEMES,
   FRAG_3D_ALPINE_CATHEDRAL,
   FRAG_3D_CYBER_MEGACITY,
   FRAG_3D_GLACIER_RECON,
@@ -827,3 +828,77 @@ export default defineClientPlugin({
 });`
   }
 ];
+
+/**
+ * All 35 official Codex Omni theme suites (every theme beyond the 1 built-in fallback `studio`)
+ * packaged as standalone, signed `.omni-pkg` packages in Studio Marketplace so `codex-omni`
+ * stays microkernel-lean and users can install, manage, or delete any theme on demand.
+ */
+export const OFFICIAL_THEME_CATALOG_PACKAGES: SeedPluginTemplate[] = ALL_36_OMNI_THEMES.filter(
+  (t) => t.id !== "studio"
+).map((theme) => ({
+  manifest: {
+    schemaVersion: 3,
+    id: `official.theme.${theme.id}`,
+    name: `${theme.name} · 官方主题包`,
+    enName: theme.enName,
+    version: "1.0.0",
+    kind: "theme",
+    author: "Omni Core Team",
+    description: `${theme.description}（${theme.layoutHint}）`,
+    engines: { codexOmni: ">=0.1.22" },
+    activationEvents: ["onStartup"],
+    inject: [],
+    optionalInject: ["omni.theme"],
+    provides: [],
+    overrides: [],
+    permissions: ["ui:theme"],
+    entrypoints: {},
+    contributes: {
+      regions: [],
+      statusbar: [],
+      views: [],
+      commands: [],
+      menus: {},
+      aiTools: [],
+      themes: [
+        {
+          id: theme.id,
+          name: theme.name,
+          enName: theme.enName,
+          category: theme.category,
+          badge: theme.badge,
+          layoutMode: theme.layoutMode,
+          homeStyle: theme.homeStyle,
+          loginStyle: theme.loginStyle,
+          emptyStageStyle: theme.emptyStageStyle,
+          chatStyle: theme.chatStyle,
+          headerPreset: theme.headerPreset,
+          scene: theme.scene,
+          layoutConfig: theme.layoutConfig,
+          description: theme.description,
+          layoutHint: theme.layoutHint,
+          liveFxLabel: theme.liveFxLabel,
+          themeColorLight: theme.themeColorLight,
+          themeColorDark: theme.themeColorDark,
+          preview: theme.preview,
+          tokens: { light: {}, dark: {} }
+        }
+      ],
+      shaders: [],
+      configuration: []
+    },
+    marketplace: {
+      category: "theme-shader",
+      tags: ["官方主题包", theme.badge, theme.category, theme.id].filter(Boolean),
+      screenshots: [],
+      previewPreset: "workspace-chat"
+    }
+  },
+  clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
+
+// Declarative official theme package: mounted cleanly by Codex Omni PluginHostProvider
+export default defineClientPlugin({
+  activate() {}
+});`
+}));
