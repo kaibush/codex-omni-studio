@@ -198,6 +198,12 @@ function bakeSingleShaderFrame(
   return dataUrl ? { dataUrl } : { error: "无法导出预览帧" };
 }
 
+export function defaultLiveAnimation(): boolean {
+  if (typeof window === "undefined") return false;
+  const reduced = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  return !reduced && !isSoftwareWebGL();
+}
+
 interface SpecimenShaderCanvasProps {
   glslSource: string;
   isDark?: boolean;
@@ -206,6 +212,8 @@ interface SpecimenShaderCanvasProps {
   highRes?: boolean;
   /** When true, renders one cached frame to an <img> via the shared baker (0 ongoing CPU/GPU cost). */
   staticMode?: boolean;
+  /** Explicit user override: true forces live animation (12fps cap on software GPU), false forces static frame. */
+  forceLive?: boolean | undefined;
   onCompileError?: (err: string | null) => void;
 }
 
@@ -216,6 +224,7 @@ export function SpecimenShaderCanvas({
   className = "",
   highRes = false,
   staticMode = false,
+  forceLive,
   onCompileError
 }: SpecimenShaderCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -225,10 +234,16 @@ export function SpecimenShaderCanvas({
   const visibleRef = useRef(true);
   const [inView, setInView] = useState(!staticMode);
 
+  const isSoft = typeof window !== "undefined" && isSoftwareWebGL();
   const prefersReduced =
     typeof window !== "undefined" &&
     Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-  const useStaticImg = staticMode || prefersReduced || (typeof window !== "undefined" && isSoftwareWebGL());
+  const useStaticImg =
+    forceLive === true
+      ? false
+      : forceLive === false
+        ? true
+        : staticMode || prefersReduced || isSoft;
 
   const bakeW = highRes ? 720 : 520;
   const bakeH = highRes ? 460 : 325;
@@ -387,7 +402,8 @@ export function SpecimenShaderCanvas({
     let rafId = 0;
     let lastDraw = 0;
     const startMs = performance.now();
-    const minIntervalMs = 1000 / 24; // gentle 24fps ambient cap keeps CPU/GPU cool
+    // Cloud desktop software WebGL runs gently at 12fps when user enables live animation; hardware GPUs run 24fps.
+    const minIntervalMs = isSoft ? 1000 / 12 : 1000 / 24;
 
     const drawFrame = (now: number) => {
       if (disposed || gl.isContextLost()) return;
@@ -396,11 +412,11 @@ export function SpecimenShaderCanvas({
       if (now - lastDraw < minIntervalMs && lastDraw !== 0) return;
       lastDraw = now;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, highRes ? 1.1 : 0.9);
-      const maxW = highRes ? 760 : 560;
-      const maxH = highRes ? 480 : 350;
-      const w = Math.max(280, Math.min(maxW, Math.round((canvas.clientWidth || 480) * dpr)));
-      const h = Math.max(180, Math.min(maxH, Math.round((canvas.clientHeight || 300) * dpr)));
+      const dpr = Math.min(window.devicePixelRatio || 1, isSoft ? 0.75 : highRes ? 1.1 : 0.9);
+      const maxW = isSoft ? 480 : highRes ? 760 : 560;
+      const maxH = isSoft ? 300 : highRes ? 480 : 350;
+      const w = Math.max(240, Math.min(maxW, Math.round((canvas.clientWidth || 480) * dpr)));
+      const h = Math.max(150, Math.min(maxH, Math.round((canvas.clientHeight || 300) * dpr)));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -426,7 +442,7 @@ export function SpecimenShaderCanvas({
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
     };
-  }, [useStaticImg, glslSource, isDark, highRes, onCompileError]);
+  }, [useStaticImg, isSoft, glslSource, isDark, highRes, onCompileError]);
 
   if (useStaticImg) {
     return bakedSrc ? (

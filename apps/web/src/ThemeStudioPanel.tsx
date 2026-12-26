@@ -17,6 +17,8 @@ import {
   Moon,
   Palette,
   PanelTop,
+  Pause,
+  Play,
   Rocket,
   RotateCcw,
   Search,
@@ -29,7 +31,7 @@ import {
   X
 } from "lucide-react";
 import React, { useMemo, useRef, useState } from "react";
-import { SpecimenShaderCanvas } from "./SpecimenStage";
+import { defaultLiveAnimation, SpecimenShaderCanvas } from "./SpecimenStage";
 
 type StudioSubTab = "themes36" | "layout" | "header" | "backdrop26";
 
@@ -450,6 +452,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
   const [cfg, setCfg] = useState<FullAppearanceConfig>(() => configFromBuiltinTheme(defaultTheme));
   const [previewPolarity, setPreviewPolarity] = useState<"light" | "dark">("light");
   const [previewViewport, setPreviewViewport] = useState<"desktop" | "mobile">("desktop");
+  const [previewLive, setPreviewLive] = useState<boolean>(() => defaultLiveAnimation());
   const [publishing, setPublishing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1404,6 +1407,18 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
               </span>
             </div>
             <div className="ts-preview-toggles">
+              {activeShaderSrc ? (
+                <button
+                  type="button"
+                  className={`icon-pill-btn ${previewLive ? "active" : ""}`}
+                  onClick={() => setPreviewLive((v) => !v)}
+                  aria-label={previewLive ? "切换为静态帧" : "开启动态预览"}
+                  aria-pressed={previewLive}
+                  title={previewLive ? "暂停动画（省电/流畅）" : "开启动态着色器"}
+                >
+                  {previewLive ? <Pause size={13} /> : <Play size={13} />}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={`icon-pill-btn ${previewPolarity === "light" ? "active" : ""}`}
@@ -1491,6 +1506,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
               <SpecimenShaderCanvas
                 glslSource={activeShaderSrc}
                 isDark={previewPolarity === "dark"}
+                forceLive={previewLive}
                 className={`ts-bg-shader intensity-${cfg.sceneIntensity}`}
               />
             ) : null}

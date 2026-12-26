@@ -15,6 +15,7 @@ import {
   LayoutGrid,
   Moon,
   Palette,
+  Pause,
   Play,
   Plus,
   Rocket,
@@ -30,7 +31,7 @@ import {
 } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LiveKernelSimulator } from "./LiveKernelSimulator";
-import { BUILTIN_SPECIMEN_SHADERS, SpecimenShaderCanvas } from "./SpecimenStage";
+import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, SpecimenShaderCanvas } from "./SpecimenStage";
 import { ThemeStudioPanel } from "./ThemeStudioPanel";
 
 type MainNavTab = "marketplace" | "themes" | "studio" | "spec";
@@ -204,11 +205,13 @@ function resolvePackageShader(pkg: OmniMarketplacePackageSummary): string {
 function PackageArtPreview({
   pkg,
   isDark,
-  highRes = false
+  highRes = false,
+  forceLive
 }: {
   pkg: OmniMarketplacePackageSummary;
   isDark: boolean;
   highRes?: boolean;
+  forceLive?: boolean | undefined;
 }) {
   // Real 3D WebGL Shader Themes (grid cards use instant cached baked posters for 60fps scrolling)
   if ((pkg.kind === "theme" || pkg.category === "theme-shader") && pkg.manifest.contributes.shaders.length > 0) {
@@ -218,6 +221,7 @@ function PackageArtPreview({
         isDark={isDark}
         highRes={highRes}
         staticMode={!highRes}
+        forceLive={forceLive}
       />
     );
   }
@@ -481,7 +485,10 @@ export function App() {
   const [packages, setPackages] = useState<OmniMarketplacePackageSummary[]>([]);
   const [featuredIdx, setFeaturedIdx] = useState(0);
   const [stagePointer, setStagePointer] = useState({ x: 0.5, y: 0.5 });
+  const [stageLive, setStageLive] = useState<boolean>(() => defaultLiveAnimation());
+  const [detailLive, setDetailLive] = useState<boolean>(() => defaultLiveAnimation());
   const [toyShaderIdx, setToyShaderIdx] = useState(0);
+  const [toyLive, setToyLive] = useState(false);
   const [toyPointer, setToyPointer] = useState({ x: 0.5, y: 0.5 });
   const [templateDrawerOpen, setTemplateDrawerOpen] = useState(false);
 
@@ -1022,7 +1029,17 @@ export function App() {
                   isDark={polarity === "dark"}
                   pointer={stagePointer}
                   highRes
+                  forceLive={stageLive}
                 />
+                <button
+                  type="button"
+                  className="motion-toggle-pill"
+                  onClick={() => setStageLive((v) => !v)}
+                  aria-pressed={stageLive}
+                >
+                  {stageLive ? <Pause size={12} /> : <Play size={12} />}
+                  <span>{stageLive ? "动态" : "静态"}</span>
+                </button>
               </div>
 
               <div className="plate-ledger-col">
@@ -1185,6 +1202,7 @@ export function App() {
                 isDark={polarity === "dark"}
                 pointer={toyPointer}
                 staticMode
+                forceLive={toyLive}
               />
               <div className="toy-hud">
                 <div>
@@ -1194,6 +1212,19 @@ export function App() {
                   </strong>
                 </div>
                 <div className="toy-dots" role="group" aria-label="切换互动着色器">
+                  <button
+                    type="button"
+                    className={`toy-dot-btn toy-live-btn ${toyLive ? "active" : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setToyLive((v) => !v);
+                    }}
+                    aria-pressed={toyLive}
+                    aria-label={toyLive ? "暂停页脚动画" : "播放页脚动画"}
+                  >
+                    {toyLive ? <Pause size={12} /> : <Play size={12} />}
+                    <span>{toyLive ? "动态" : "静态"}</span>
+                  </button>
                   {OFFICIAL_3D_SHADERS_CATALOG.map((sh, i) => (
                     <button
                       key={sh.id}
@@ -1652,7 +1683,19 @@ export function App() {
             </div>
 
             <div className="detail-preview-frame">
-              <PackageArtPreview pkg={detailPkg} isDark={polarity === "dark"} highRes />
+              <PackageArtPreview pkg={detailPkg} isDark={polarity === "dark"} highRes forceLive={detailLive} />
+              {(detailPkg.kind === "theme" || detailPkg.category === "theme-shader") &&
+              detailPkg.manifest.contributes.shaders.length > 0 ? (
+                <button
+                  type="button"
+                  className="motion-toggle-pill"
+                  onClick={() => setDetailLive((v) => !v)}
+                  aria-pressed={detailLive}
+                >
+                  {detailLive ? <Pause size={12} /> : <Play size={12} />}
+                  <span>{detailLive ? "动态" : "静态"}</span>
+                </button>
+              ) : null}
             </div>
 
             <p className="plate-desc">{detailPkg.description}</p>

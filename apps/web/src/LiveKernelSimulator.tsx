@@ -40,7 +40,7 @@ import {
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { loadCompiledClientPluginModule } from "./runtime-loader";
-import { isSoftwareWebGL } from "./SpecimenStage";
+import { defaultLiveAnimation, isSoftwareWebGL } from "./SpecimenStage";
 
 const STUDIO_VERT_SRC = `
 attribute vec2 a_pos;
@@ -54,10 +54,12 @@ void main() {
 function ShaderPreviewLayer({
   glslSource,
   isDark,
+  live,
   onCompileError
 }: {
   glslSource: string;
   isDark: boolean;
+  live: boolean;
   onCompileError: (err: string | null) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -129,18 +131,16 @@ function ShaderPreviewLayer({
     const uEnergy = gl.getUniformLocation(prog, "u_energy");
     const uPtr = gl.getUniformLocation(prog, "u_pointer");
 
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const isSoftGl = typeof window !== "undefined" && isSoftwareWebGL();
-    const shouldAnimate = !prefersReduced && !isSoftGl;
+    const shouldAnimate = live;
 
     let disposed = false;
     let rafId = 0;
     let lastDraw = 0;
     const isNarrow = typeof window !== "undefined" && window.innerWidth <= 767;
     const startMs = performance.now();
-    const minIntervalMs = 1000 / 24;
+    // Cap software-rendered live preview gently at 12fps so cloud desktops stay responsive
+    const minIntervalMs = isSoftGl ? 1000 / 12 : 1000 / 24;
     const render = (now = performance.now()) => {
       if (disposed || gl.isContextLost()) return;
       if (shouldAnimate) {
@@ -150,7 +150,7 @@ function ShaderPreviewLayer({
       }
       lastDraw = now;
       const scale = isNarrow || isSoftGl ? 0.58 : 0.72;
-      const maxW = isNarrow || isSoftGl ? 400 : 520;
+      const maxW = isNarrow || isSoftGl ? 420 : 520;
       const maxH = isNarrow || isSoftGl ? 280 : 340;
       const w = Math.max(180, Math.min(maxW, Math.round((canvas.clientWidth || 360) * scale)));
       const h = Math.max(140, Math.min(maxH, Math.round((canvas.clientHeight || 260) * scale)));
@@ -177,7 +177,7 @@ function ShaderPreviewLayer({
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
     };
-  }, [glslSource, isDark, onCompileError]);
+  }, [glslSource, isDark, live, onCompileError]);
 
   return <canvas ref={canvasRef} className="sim-shader-canvas" aria-hidden="true" />;
 }
@@ -203,6 +203,7 @@ export function LiveKernelSimulator({
   const isDarkRef = useRef(initialDark);
   const [pluginEnabled, setPluginEnabled] = useState(true);
   const [isDark, setIsDark] = useState(initialDark);
+  const [liveAnim, setLiveAnim] = useState<boolean>(() => defaultLiveAnimation());
   isDarkRef.current = isDark;
   const [viewport, setViewport] = useState<"desktop" | "mobile">(() =>
     typeof window !== "undefined" && window.innerWidth <= 767 ? "mobile" : "desktop"
@@ -605,6 +606,19 @@ export function LiveKernelSimulator({
         </div>
 
         <div className="sim-toolbar-right">
+          {hasShaders ? (
+            <button
+              type="button"
+              onClick={() => setLiveAnim((v) => !v)}
+              className={liveAnim ? "active" : ""}
+              aria-pressed={liveAnim}
+              title={liveAnim ? "切换为静态省电帧" : "开启动态着色器预览"}
+            >
+              {liveAnim ? <Pause size={13} /> : <Play size={13} />}
+              <span className="sim-lbl-full">{liveAnim ? "动态中" : "静态帧"}</span>
+              <span className="sim-lbl-short">{liveAnim ? "动态" : "静态"}</span>
+            </button>
+          ) : null}
           <button type="button" onClick={() => setIsDark((v) => !v)}>
             {isDark ? <Moon size={13} /> : <Sun size={13} />}
             <span className="sim-lbl-full">{isDark ? "深色极性" : "浅色极性"}</span>
@@ -712,6 +726,7 @@ export function LiveKernelSimulator({
                     <ShaderPreviewLayer
                       glslSource={effectiveShaderGlsl}
                       isDark={isDark}
+                      live={liveAnim}
                       onCompileError={setShaderError}
                     />
                   ) : null}
