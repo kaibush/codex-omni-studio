@@ -1,12 +1,12 @@
 """Bake the Studio day/night wallpapers with Python 3, numpy and Pillow (WebP).
-Run from the repo root. The browser only decodes the finished frames.
+Run from the repo root. Only small SVG overlays animate in the browser.
 """
 from base64 import b64encode
 from io import BytesIO
 from pathlib import Path
 import sys
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 W, H = 1920, 1200
 X, Y = np.meshgrid(np.arange(W, dtype='f') / W, np.arange(H, dtype='f') / H)
@@ -158,25 +158,27 @@ def mountains(ice=False):
         img = paint(img, layer, .5+.5*np.tanh(d/.0025))
     if not ice:
         return img
-    slope = Y-.705+.058*np.sin(5*X+1)
+    slope = Y-.66+.058*np.sin(5*X+1)
     snow = paint(rgb('fbfdff','728aaf'),rgb('a0c3e1','1c3457'),.13+1.95*slope+.07*noise(10,85))
     img = paint(img, snow, np.clip(slope*540,0,1))
-    # A small survey rover and twin tracks give the snowfield a sense of scale.
-    film = Image.new('RGBA',(W*2,H*2))
-    pen = ImageDraw.Draw(film)
-    x = int(W*2*.594)
-    y = int(H*2*.735)
-    for n in (-12,12):
-        pen.line([(x+n+int(2*t+.003*t*t),y+t) for t in range(510)],fill='#7796b65a',width=4)
-    pen.polygon([(x-38,y),(x+41,y),(x-75,y+12),(x-145,y+11)],fill='#40629170')
-    pen.rounded_rectangle((x-33,y-26,x+32,y-6),4,fill='#40576a')
-    pen.polygon([(x-25,y-27),(x-18,y-41),(x+7,y-41),(x+24,y-28)],fill='#425a71')
-    pen.line((x-22,y-27,x+30,y-27),fill='#eae9df',width=5)
-    pen.line((x+20,y-28,x+20,y-58),fill='#597187',width=3)
-    pen.rectangle((x+14,y-62,x+28,y-57),fill='#c48b57')
-    for n in (-25,-6,18):
-        pen.ellipse((x+n-8,y-16,x+n+8,y+1),fill='#243648')
-    return np.asarray(Image.alpha_composite(Image.fromarray(img.clip(0,255).astype('uint8')).convert('RGBA'),film.resize((W,H),Image.Resampling.LANCZOS)).convert('RGB'),dtype='f')
+    return img
+
+
+def glacier_rover():
+    # Equally spaced x coordinates make the tread reveal linear. Sample the same
+    # cubic for the chassis so the wheels follow both bends on narrow crops.
+    route = [(1170, 891), (1030, 858), (890, 906), (750, 815)]
+    def pose(i):
+        t = i/10
+        weights = ((1-t)**3, 3*(1-t)**2*t, 3*(1-t)*t*t, t**3)
+        x, y = (sum(w*v for w, v in zip(weights, coords)) for coords in zip(*route))
+        return f'translate({x:.0f}px,{y:.1f}px) scale({1.06-.38*t:.2f})'
+
+    frames = [f'{10*i}% {{transform:{pose(i)}}}' for i in range(11)]
+    path = 'M%d %d C%d %d %d %d %d %d' % tuple(v for pair in route for v in pair)
+    return (Path(__file__).with_name('glacier-rover.svg').read_text()
+            .replace('ROUTE_PATH', path).replace('ROUTE_FRAMES', '\n      '.join(frames))
+            .replace('REST_POSE', pose(2)))
 
 
 def orbit():
@@ -215,10 +217,10 @@ for name in sys.argv[1:] or scenes:
         frames.append(b64encode(output.getvalue()).decode())
     # Fragment selection works in SVG image mode without a script or network request.
     # A few short trails on the outside of the glass, only in live mode.
-    drops = ''
+    overlay = glacier_rover() if name == 'glacier' else ''
     if name == 'rain':
         for x, y, delay in [(352, 204, 3), (1380, 615, 8), (1207, 75, 0), (554, 728, 5)]:
-            drops += f'<path class="drop" style="animation-delay:-{delay}s" d="M{x} {y}l-2 56" stroke="url(#trail)" stroke-width="3" stroke-linecap="round"/>'
+            overlay += f'<path class="drop" style="animation-delay:-{delay}s" d="M{x} {y}l-2 56" stroke="url(#trail)" stroke-width="3" stroke-linecap="round"/>'
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid slice">
 <style>
 .night, .light, .drop {{display:none}}
@@ -236,8 +238,9 @@ for name in sys.argv[1:] or scenes:
 <image class="day" width="{W}" height="{H}" href="data:image/webp;base64,{frames[0]}"/>
 <image class="night" width="{W}" height="{H}" href="data:image/webp;base64,{frames[1]}"/>
 <ellipse class="light" fill="url(#glint)" cx="1280" cy="610" rx="530" ry="325"/>
-{drops}
+{overlay}
 </svg>
 '''
-    (ART / (name+'-vista.svg')).write_text(svg)
+    filename = 'glacier-route.svg' if name == 'glacier' else name+'-vista.svg'
+    (ART / filename).write_text(svg)
     print(name, len(svg), flush=True)

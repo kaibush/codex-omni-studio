@@ -111,7 +111,7 @@ const WORKSPACE_TEMPLATES = [
     id: "theme-3d-shader",
     tag: "3D GLSL",
     label: "冰原行者 · 六轮探测车",
-    desc: "极简工作台，附驾驶模式与可选三维冰原着色器"
+    desc: "雪道动态壁纸，支持沿路巡航、手动驾驶与 LiDAR 扫描"
   },
   {
     id: "megacity-3d-theme",

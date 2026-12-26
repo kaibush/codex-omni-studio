@@ -8,7 +8,11 @@ type SceneProps = {
   reducedMotion: boolean;
 };
 const movement = ["w", "a", "s", "d"];
+// Ice gates are 112 m apart, starting at 28 m. The trail crosses their centres.
+const routeX = (z: number) => 3.4 * Math.sin((Math.PI * z) / 28);
+const cruiseSpeed = 2.5; // metres per second
 type Telemetry = {
+  cruise: boolean;
   distance: number;
   scan: number;
   lights: boolean;
@@ -32,7 +36,7 @@ function expedition(
   let x = 0,
     z = 0,
     heading = 0,
-    speed = 0,
+    cruise = false,
     distance = 0,
     lights = false;
   let scan = 0,
@@ -46,9 +50,11 @@ function expedition(
     horizon = 0,
     focal = 0;
   const night = props.isDark;
+  const chase = 18,
+    elevation = 6.4;
   const ice = night
-    ? ["#e3e5ff", "#9ebce7", "#607fb9", "#364f88"]
-    : ["#f8fffd", "#abdef7", "#61addd", "#327ab4"];
+    ? ["#afc3de", "#657f9f", "#476487", "#2b4667"]
+    : ["#f6faff", "#bdd5e5", "#94b3cb", "#6888a7"];
   function path(points: number[][], color: string, stroke = 0) {
     ctx.beginPath();
     for (const [u, v] of points) ctx.lineTo(u, v);
@@ -69,16 +75,16 @@ function expedition(
   }
   function draw() {
     const sky = ctx.createLinearGradient(0, 0, 0, horizon);
-    sky.addColorStop(0, night ? "#27376f" : "#298bd4");
-    sky.addColorStop(1, night ? "#f6abc1" : "#e2fcff");
+    sky.addColorStop(0, night ? "#172d50" : "#87afce");
+    sky.addColorStop(1, night ? "#667e99" : "#ecf5f9");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, horizon + 1);
     // Two translucent curtains, built once per requested frame, not per column.
     for (const phase of [0, 0.48]) {
       const band = ctx.createLinearGradient(0, 0, 0, horizon * 0.6);
       band.addColorStop(0, "#30ffc000");
-      band.addColorStop(0.75, "#66ffd580");
-      band.addColorStop(1, "#adffd52b");
+      band.addColorStop(0.75, "#b0eddf55");
+      band.addColorStop(1, "#cbebf311");
       ctx.beginPath();
       ctx.moveTo(0, 0);
       for (let i = 0; i <= 90; i++) {
@@ -96,48 +102,41 @@ function expedition(
       ctx.fillStyle = band;
       ctx.fill();
     }
-    const r = Math.min(width, height) * 0.095;
+    const r = Math.min(width, height) * 0.055;
     ctx.save();
     ctx.translate(width * (0.66 - 0.17 * Math.sin(heading)), horizon * 0.43);
     ctx.rotate(-0.27);
-    disc(0, 0, r, "#ffdf9d");
+    ctx.globalAlpha = 0.48;
+    disc(0, 0, r, "#fff8e8");
     ctx.strokeStyle = "#fff9da";
-    ctx.lineWidth = r * 0.1;
+    ctx.lineWidth = r * 0.05;
     ctx.beginPath();
     ctx.ellipse(0, 0, r * 1.8, r * 0.24, 0, -0.97, 4.13);
     ctx.stroke();
     ctx.restore();
-    for (let i = -1; i < 13; i++) {
-      const offset = heading * 1.2;
-      const u = (width * (i - (offset - Math.floor(offset)))) / 10;
-      const v =
-        horizon * (0.49 + 0.34 * Math.sin((i + Math.floor(offset)) * 4.1) ** 2);
-      path(
-        [
-          [u - width * 0.2, horizon + 1],
-          [u, v],
-          [u + width * 0.14, horizon + 1],
-        ],
-        ice[1],
-      );
-      path(
-        [
-          [u, v],
-          [u + width * 0.14, horizon + 1],
-          [u + width * 0.035, horizon + 1],
-        ],
-        ice[2],
-      );
-      path(
-        [
-          [u - width * 0.07, v * 0.65 + horizon * 0.35],
-          [u, v],
-          [u + width * 0.05, v * 0.65 + horizon * 0.35],
-          [u, v * 0.79 + horizon * 0.21],
-        ],
-        ice[0],
-      );
+    // Layer distant ridges in the same cool haze as the wallpaper.
+    for (let layer = 0; layer < 4; layer++) {
+      const ridge = [[0, horizon + 1]];
+      for (let i = 0; i <= 140; i++) {
+        const t = i / 140 + 0.16 * Math.sin(heading) + 2.9 * layer;
+        const relief =
+          0.07 * Math.sin(t * 9) +
+          0.042 * Math.cos(t * 26) +
+          0.016 * Math.sin(t * 65) +
+          0.008 * Math.cos(t * 124);
+        ridge.push([
+          (width * i) / 140,
+          horizon * (0.55 + layer * 0.1 + relief),
+        ]);
+      }
+      ridge.push([width, horizon + 1]);
+      path(ridge, ice[3] + "45");
     }
+    const fog = ctx.createLinearGradient(0, horizon * 0.62, 0, horizon);
+    fog.addColorStop(0, ice[0] + "00");
+    fog.addColorStop(1, ice[0]);
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, horizon * 0.62, width, horizon * 0.38 + 1);
     const ground = ctx.createLinearGradient(0, horizon, 0, height);
     ground.addColorStop(0, ice[0]);
     ground.addColorStop(1, ice[1]);
@@ -147,37 +146,61 @@ function expedition(
       s = Math.sin(heading);
     const project = (a: number, b: number, d: number) => [
       width / 2 + (focal * a) / d,
-      horizon + (focal * (3.45 - b)) / d,
+      horizon + (focal * (elevation - b)) / d,
     ];
-    // Camera is 8 m behind the rover. Terrain repeats on a fixed world grid.
+    // Keep the tracks and trail markers fixed in world space.
+    const lane = Math.round(x / 56) * 56;
+    const section = (at: number) => {
+      const dx = lane + routeX(at) - x,
+        dz = at - z;
+      const a = dx * c - dz * s,
+        d = dx * s + dz * c + chase;
+      if (d < 3 || Math.abs(a) > (d * width) / (2 * focal) + 4) return null;
+      const edge = (offset: number) =>
+        project(a + offset * c, 0, d + offset * s);
+      return [edge(-2.6), edge(-0.96), edge(0.96), edge(2.6)] as const;
+    };
+    let prev = null;
+    for (let j = Math.floor(z) - 80; j <= Math.floor(z) + 80; j++) {
+      const next = section(j);
+      if (prev && next) {
+        path(
+          [prev[0], prev[3], next[3], next[0]],
+          night ? "#a0c7ee35" : "#ffffff5c",
+        );
+        const k = (next[0][1] - horizon) / elevation;
+        for (const i of [1, 2] as const)
+          path([prev[i], next[i]], ice[3] + "72", Math.max(0.5, k * 0.08));
+        if (j % 9 === 0) {
+          for (const [u, v] of [next[0], next[3]]) {
+            ctx.fillStyle = ice[3];
+            ctx.fillRect(u - 0.04 * k, v - 0.65 * k, 0.08 * k, 0.65 * k);
+            ctx.fillStyle = "#b28a64";
+            ctx.fillRect(u - 0.055 * k, v - 0.75 * k, 0.11 * k, 0.17 * k);
+          }
+        }
+      }
+      prev = next;
+    }
     const rocks = [];
     for (let i = Math.floor(x / 14) - 7; i <= Math.floor(x / 14) + 7; i++) {
       for (let j = Math.floor(z / 14) - 7; j <= Math.floor(z / 14) + 7; j++) {
         const dx = 14 * i - x,
           dz = 14 * j - z;
         const a = dx * c - dz * s,
-          d = dx * s + dz * c + 8;
+          d = dx * s + dz * c + chase;
         if (d < 4 || Math.abs(a) > ((d * width) / focal) * 0.6 + 8) continue;
-        const h = 3 + 9 * Math.sin(i * 30 + j * 17) ** 2;
-        const [u, v] = project(a, 0, d);
+        const h = 1.8 + 5 * Math.sin(i * 30 + j * 17) ** 2;
         if (i % 4 === 0 && (j - 2) % 8 === 0)
           rocks.push({ a, d, h, arch: true });
         else if (i % 4 !== 0) rocks.push({ a, d, h, arch: false });
-        else
-          path(
-            [
-              [u, v],
-              [u + (10 * focal) / d, v - 2],
-              [u + (2 * focal) / d, v + (focal / d) * 0.18],
-            ],
-            ice[2] + "77",
-          );
       }
     }
     for (const { a, d, h, arch } of rocks.sort((a, b) => b.d - a.d)) {
       const [u, v] = project(a, 0, d),
         k = focal / d;
       ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, (112 - d) / 80));
       ctx.translate(u, v);
       ctx.scale(k, k);
       if (arch) {
@@ -277,201 +300,86 @@ function expedition(
     if (lights)
       path(
         [
-          project(-1, 0, 10),
-          project(-5, 0, 24),
-          project(5, 0, 24),
-          project(1, 0, 10),
+          project(-1, 0, chase + 1),
+          project(-5, 0, chase + 14),
+          project(5, 0, chase + 14),
+          project(1, 0, chase + 1),
         ],
-        "#fff8aaac",
+        "#fff5ce88",
       );
     if (scanning || scan === 100) {
       const progress = scan / 100;
       const ring = (r: number, offset = 0) =>
         Array.from({ length: 81 }, (_, i) => {
           const t = (2 * Math.PI * i) / 80 + offset;
-          return project(Math.cos(t) * r, 0.06, 8 + Math.sin(t) * r);
+          return project(Math.cos(t) * r, 0.06, chase + Math.sin(t) * r);
         });
       const radius = 1.9 + progress * 1.68;
       const points = ring(radius, progress * 4 * Math.PI);
       path(points, "#009dff33");
-      path(points, "#0575ff", 3);
-      path(ring(radius * 0.78), "#66edff", 2);
+      path(points, "#378cd0", 1.5);
+      path(ring(radius * 0.78), "#93dcff", 1);
       if (scanning)
-        path([project(0, 0.1, 8), ...points.slice(0, 9)], "#0065ff77");
+        path([project(0, 0.1, chase), ...points.slice(0, 9)], "#0065ff77");
     }
-    const [u, v] = project(0, 0, 8);
+    // A distant survey vehicle in metres. Keep the wheels in contact with the
+    // snow and let the suspension absorb small variations in terrain.
+    const [u, v] = project(0, 0, chase);
     ctx.save();
     ctx.translate(u, v);
-    const scale = Math.min(width * 0.00178, height * 0.00126);
+    ctx.globalAlpha = 0.88;
+    const scale = focal / chase;
     ctx.scale(scale, scale);
-    disc(0, -6, 150, "#1b59985a", 0.16);
-    for (const sign of [-1, 1]) {
-      path(
-        [
-          [sign * 57, -4],
-          [sign * 96, -4],
-          [sign * 184, 196],
-          [sign * 111, 196],
-        ],
-        "#4583a844",
-      );
+    disc(-0.36, -0.05, 1.85, "#24406440", 0.17);
+    for (const side of [-1, 1]) {
+      for (let axle = 0; axle < 3; axle++) {
+        disc(
+          side * 0.94 + axle * 0.12,
+          -0.34 - axle * 0.26,
+          0.24,
+          "#253849",
+          1.42,
+        );
+      }
     }
-    // Low-poly rear three-quarter view, three axles and independent wheel treads.
-    const wheel = (a: number, b: number, k: number) => {
-      ctx.save();
-      ctx.translate(a, b);
-      ctx.scale(k, k);
-      ctx.fillStyle = "#122439";
-      ctx.beginPath();
-      ctx.roundRect(-20, -30, 40, 60, 10);
-      ctx.fill();
-      ctx.fillStyle = "#39516b";
-      for (let n = 0; n < 6; n++)
-        ctx.fillRect(-16, -26 + ((n * 9 + distance * 24) % 54), 29, 3);
-      ctx.translate(14, 0);
-      ctx.scale(0.54, 1);
-      disc(0, 0, 30, "#163148");
-      disc(0, 0, 19, "#7797ad");
-      disc(0, 0, 14, "#1b3950");
-      disc(0, 0, 7, "#ffce65");
-      ctx.restore();
-    };
-    wheel(-95, -28, 1);
-    wheel(-66, -52, 0.88);
-    wheel(-38, -71, 0.77);
+    if (!props.reducedMotion) ctx.translate(0, 0.035 * Math.sin(distance * 4));
+    const body = ctx.createLinearGradient(0, -2.1, 0, -0.42);
+    body.addColorStop(0, "#e6eff5");
+    body.addColorStop(1, "#526a7f");
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.roundRect(-1.1, -1.9, 2.2, 1.48, 0.15);
+    ctx.fill();
     path(
       [
-        [-116, -43],
-        [-83, -103],
-        [40, -119],
-        [111, -60],
-        [37, -15],
-        [-86, -19],
+        [-1.04, -1.89],
+        [-0.67, -2.22],
+        [1.13, -2.22],
+        [1.32, -2.02],
+        [1.06, -1.86],
       ],
-      "#12324a",
+      "#d7e5ee",
     );
     path(
       [
-        [-104, -46],
-        [-100, -96],
-        [-66, -129],
-        [24, -146],
-        [82, -129],
-        [118, -77],
-        [38, -44],
+        [1.06, -1.88],
+        [1.32, -2.02],
+        [1.43, -1.02],
+        [1.06, -0.45],
       ],
-      "#eb6127",
+      "#40596f",
     );
-    path(
-      [
-        [-100, -96],
-        [-66, -129],
-        [32, -130],
-        [51, -93],
-      ],
-      "#ffbd51",
-    );
-    path(
-      [
-        [32, -130],
-        [82, -129],
-        [118, -77],
-        [51, -93],
-      ],
-      "#ff9029",
-    );
-    path(
-      [
-        [-86, -101],
-        [-62, -123],
-        [22, -124],
-        [38, -101],
-      ],
-      "#173d58",
-    );
-    path(
-      [
-        [-83, -102],
-        [-60, -121],
-        [-12, -122],
-        [-47, -102],
-      ],
-      "#3881a2",
-    );
-    path(
-      [
-        [46, -123],
-        [75, -123],
-        [94, -99],
-        [61, -97],
-      ],
-      "#235775",
-    );
-    path(
-      [
-        [51, -93],
-        [118, -77],
-        [124, -55],
-        [31, -34],
-      ],
-      "#af4027",
-    );
-    path(
-      [
-        [-105, -56],
-        [45, -58],
-        [42, -32],
-        [-104, -32],
-      ],
-      "#294158",
-    );
-    path(
-      [
-        [-109, -57],
-        [48, -59],
-        [52, -52],
-        [-110, -48],
-      ],
-      "#b6ced1",
-    );
-    path(
-      [
-        [-105, -87],
-        [43, -89],
-        [44, -75],
-        [-105, -73],
-      ],
-      "#902821",
-    );
-    path(
-      [
-        [-97, -84],
-        [37, -86],
-        [37, -79],
-        [-97, -77],
-      ],
-      lights ? "#fff1b3" : "#ff5440",
-    );
-    ctx.fillStyle = "#193650";
-    ctx.fillRect(-73, -138, 112, 9);
-    ctx.fillRect(-58, -189, 4, 56);
-    path(
-      [
-        [-55, -189],
-        [-18, -182],
-        [-55, -170],
-      ],
-      "#fd5c23",
-    );
-    ctx.fillStyle = "#194663";
-    ctx.fillRect(-26, -147, 36, 10);
-    ctx.fillStyle = scanning ? "#00f5ff" : "#efb348";
-    ctx.fillRect(-22, -152, 28, 7);
-    wheel(103, -69, 0.78);
-    wheel(81, -47, 0.9);
-    wheel(47, -24, 1.05);
+    ctx.fillStyle = "#253f55";
+    ctx.fillRect(-0.93, -1.72, 1.86, 0.5);
+    ctx.fillRect(-1.15, -0.63, 2.3, 0.2);
+    ctx.fillRect(0.77, -2.66, 0.045, 0.52);
+    ctx.fillStyle = scanning ? "#c3ffff" : "#526478";
+    ctx.fillRect(-0.39, -2.35, 0.77, 0.15);
+    ctx.fillStyle = lights ? "#fff4cc" : "#a6796c";
+    for (const side of [-1, 1]) ctx.fillRect(side * 0.87 - 0.1, -0.9, 0.2, 0.1);
     ctx.restore();
     report({
+      cruise,
       distance: Math.floor(distance),
       scan: Math.floor(scan),
       lights,
@@ -492,18 +400,29 @@ function expedition(
       return wake();
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 0.035;
     last = now;
-    const turn = Number(held.has("d")) - Number(held.has("a"));
-    heading += turn * dt * 1.25;
-    speed = (Number(held.has("w")) - Number(held.has("s"))) * 10;
-    x += Math.sin(heading) * dt * speed;
-    z += Math.cos(heading) * dt * speed;
-    distance += Math.abs(speed) * dt;
+    let step = 0;
+    if (cruise) {
+      // Steer towards the nearest lane, then track its tangent without snapping
+      // the camera when cruise resumes after manual driving.
+      const target = Math.round(x / 56) * 56 + routeX(z + 5);
+      const delta = Math.atan2(target - x, 5) - heading;
+      const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+      heading += Math.max(-dt, Math.min(dt, turn * dt * 3));
+      step = cruiseSpeed * dt * Math.max(0, Math.cos(turn));
+    } else {
+      const turn = Number(held.has("d")) - Number(held.has("a"));
+      heading += turn * dt * 1.25;
+      step = (Number(held.has("w")) - Number(held.has("s"))) * dt * 5;
+    }
+    x += Math.sin(heading) * step;
+    z += Math.cos(heading) * step;
+    distance += Math.abs(step);
     if (scanning) {
       scan = Math.min(100, scan + dt * 25);
       scanning = scan < 100;
     }
     draw();
-    if (held.size || scanning) wake();
+    if (cruise || held.size || scanning) wake();
     else last = 0;
   }
   const resize = new ResizeObserver(() => {
@@ -522,7 +441,11 @@ function expedition(
   });
   resize.observe(canvas);
   function down(key: string) {
-    if (movement.includes(key)) held.add(key);
+    if (movement.includes(key)) {
+      cruise = false;
+      held.add(key);
+    }
+    if (key === "c" && !held.size) cruise = !cruise;
     if (key === "l") lights = !lights;
     if (key === "e" && !scanning) {
       scanning = true;
@@ -530,6 +453,7 @@ function expedition(
     }
     if (key === "r") {
       x = z = heading = distance = scan = 0;
+      cruise = false;
       scanning = false;
       held.clear();
     }
@@ -549,6 +473,7 @@ function expedition(
     wake();
   }
   const stop = () => {
+    cruise = false;
     held.clear();
     cancelAnimationFrame(frame);
     frame = last = 0;
@@ -576,6 +501,7 @@ function Glacier(props: SceneProps) {
   const driver = React.useRef<ReturnType<typeof expedition> | null>(null);
   const [active, setActive] = React.useState(false);
   const [hud, setHud] = React.useState({
+    cruise: false,
     distance: 0,
     scan: 0,
     lights: false,
@@ -585,6 +511,7 @@ function Glacier(props: SceneProps) {
     if (!active || !canvas.current) return;
     const runtime = expedition(canvas.current, props, (next) =>
       setHud((prev) =>
+        prev.cruise === next.cruise &&
         prev.distance === next.distance &&
         prev.scan === next.scan &&
         prev.lights === next.lights &&
@@ -606,7 +533,7 @@ function Glacier(props: SceneProps) {
     }
     const code = directions[event.key] ?? event.key.toLowerCase();
     if (
-      ![...movement, "l", "h", "e", "r"].includes(code) ||
+      ![...movement, "c", "l", "h", "e", "r"].includes(code) ||
       event.metaKey ||
       event.ctrlKey
     )
@@ -749,6 +676,17 @@ function Glacier(props: SceneProps) {
                   />
                 </div>
               </div>
+              <button
+                style={{
+                  ...button,
+                  background: hud.cruise ? "#075dca" : button.background,
+                }}
+                aria-pressed={hud.cruise}
+                title="沿雪道巡航，按方向键接管驾驶"
+                onClick={() => driver.current?.down("c")}
+              >
+                {hud.cruise ? "暂停" : "巡航"} C
+              </button>
               <button style={button} onClick={() => dialog.current?.close()}>
                 退出
               </button>

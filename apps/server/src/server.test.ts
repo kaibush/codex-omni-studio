@@ -81,6 +81,11 @@ describe("codex-omni-studio standalone server, RBAC & security hardening", () =>
       expect(pack.files[asset]?.content).toContain("<svg");
       if (id === "official.glacier-cyber-3d-suite") {
         expect(pack.files["dist/client.mjs"]?.content).toContain("LiDAR");
+        expect(pack.files["src/client.tsx"]?.content).toContain("巡航");
+        const art = pack.files[asset]?.content;
+        expect(art).toContain("@keyframes traverse");
+        expect(art).toContain("prefers-reduced-motion:no-preference");
+        expect(art).not.toMatch(/REST_POSE|ROUTE_PATH|ROUTE_FRAMES/);
         expect(pack.manifest.contributes.themes[0]?.scene).toBe("none");
       }
     }

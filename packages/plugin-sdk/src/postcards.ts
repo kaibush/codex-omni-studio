@@ -19,7 +19,7 @@ const editions = [
   },
   {
     key: "glacier", id: "plugin-glacier-3d", name: "冰原行者", enName: "Polar Expedition",
-    badge: "极地晨光", description: "冰蓝山脊在薄雾里隐现，雪面上留着两道车辙。打开「探索冰原」可驾驶探测车和使用 LiDAR 扫描。",
+    badge: "极地晨光", description: "探测车沿雪道缓缓驶过，在冰原上留下两道车辙。打开「探索冰原」可沿路巡航、手动驾驶和使用 LiDAR 扫描。",
   },
   {
     key: "tide", id: "tide-post", name: "潮汐邮局", enName: "Shallows",
@@ -43,7 +43,7 @@ export const POSTCARDS: OmniBuiltinThemePreset[] = editions.map(({ key, ...editi
   headerPreset: "strip",
   preview: { ...studio.preview, canvas: "#ffffff", sidebar: "#ffffff" },
   layoutConfig: {
-    canvasBgMedia: `asset://illustrations/${key}-vista.svg`,
+    canvasBgMedia: key === "glacier" ? "asset://illustrations/glacier-route.svg" : `asset://illustrations/${key}-vista.svg`,
     canvasBgMediaKind: "image",
     canvasBgMediaFit: "cover",
     canvasBgMediaOpacity: "vivid",
@@ -104,6 +104,7 @@ export const STUDIO_PRESETS = [
 
 // Preserve references in saved drafts after retiring the old illustration files.
 export function studioArtwork(file: string): string {
+  if (/^illustrations\/glacier(?:-mist|-vista)?\.svg$/.test(file)) return "illustrations/glacier-route.svg";
   return editions.some(({ key }) => file === 'illustrations/' + key + '.svg' || file === 'illustrations/' + key + '-mist.svg')
     ? file.replace(/(-mist)?\.svg$/, '-vista.svg') : file;
 }

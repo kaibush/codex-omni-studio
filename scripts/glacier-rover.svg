@@ -1,0 +1,42 @@
+<style>
+  .rover { transform: REST_POSE }
+  .trail-mask { transform: translateX(1086px) }
+  .tracks { color:#577998 }
+  #night:target ~ .tracks, #night-live:target ~ .tracks { color:#cfeaff }
+  @media (prefers-reduced-motion:no-preference) {
+    :target[id$="live"] ~ .tracks .trail-mask { animation: reveal 30s steps(240) -6s infinite }
+    :target[id$="live"] ~ .tracks { animation: pass 30s steps(12) -6s infinite }
+    :target[id$="live"] ~ .rover { animation: traverse 30s steps(24) -6s infinite, pass 30s steps(12) -6s infinite }
+    @keyframes pass { 0%,100% {opacity:0} 5%,94% {opacity:1} }
+    @keyframes reveal { from {transform:translateX(1170px)} to {transform:translateX(750px)} }
+    @keyframes traverse { ROUTE_FRAMES }
+  }
+</style>
+<defs>
+  <filter id="mist" x="-30%" y="-40%" width="160%" height="180%">
+    <feGaussianBlur stdDeviation="1.05"/>
+  </filter>
+  <linearGradient id="body" x2="0" y2="1">
+    <stop stop-color="#becfda"/><stop offset="1" stop-color="#586e82"/>
+  </linearGradient>
+  <radialGradient id="powder"><stop stop-color="#edf7ff" stop-opacity=".64"/><stop offset="1" stop-color="#edf7ff" stop-opacity="0"/></radialGradient>
+</defs>
+<g class="tracks" fill="none" stroke="currentColor" stroke-width="1.7">
+  <clipPath id="track-reveal"><rect class="trail-mask" width="1200" height="1200"/></clipPath>
+  <g clip-path="url(#track-reveal)" opacity=".38">
+    <path d="ROUTE_PATH"/>
+    <path d="ROUTE_PATH" transform="translate(0 -4)"/>
+  </g>
+</g>
+<g class="rover">
+  <g filter="url(#mist)">
+    <path d="M-20 -1L19 -3L-31 5L-82 6Z" fill="#38597c" opacity=".23"/>
+    <ellipse cy="-1" rx="25" ry="2.5" fill="#294259" opacity=".5"/>
+    <path d="M-22 -5L-21 -12L-14 -14L-9 -21L16 -21L20 -17L22 -5Z" fill="url(#body)"/>
+    <path d="M-21 -6L21 -8V-3H-20Z M-13 -14L-8 -20H-3V-14Z M-1 -20H9V-14H-1Z M13 -19H18L20 -14H13Z" fill="#20374a"/>
+    <path d="M-10 -21H16M11 -21V-30" stroke="#354f64" stroke-width="1.4"/>
+    <path d="M-10 -22H16M-19 -12H12" stroke="#f7fcff" stroke-width="1.5"/>
+    <g fill="#1a3145"><circle cx="-14" cy="-4" r="4.5"/><circle cx="4" cy="-4" r="4.5"/><circle cx="14" cy="-4" r="4.5"/></g>
+    <ellipse cx="37" cy="-3" rx="29" ry="6" fill="url(#powder)"/>
+  </g>
+</g>
