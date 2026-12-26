@@ -3189,15 +3189,12 @@
 
 .ide-preview .sim-host-frame.sim-desktop-frame {
   flex: 1;
-  min-height: 520px;
+  min-height: 480px;
 }
 
 .ide-preview .sim-body-grid {
   flex: 1;
-}
-
-.ide-preview .sim-col-workbench {
-  max-height: 240px;
+  min-height: 0;
 }
 
 /* ============================================================================
@@ -3320,6 +3317,7 @@
 
 .sim-stage-well {
   background: var(--bg);
+  container-type: inline-size;
 }
 
 .sim-stage-well.is-mobile-well {
@@ -3357,7 +3355,6 @@
   display: flex;
   flex-direction: column;
   min-height: 460px;
-  container-type: inline-size;
 }
 
 .sim-host-frame.sim-mobile-frame {
@@ -3422,7 +3419,17 @@
 }
 
 .sim-layout-right-rail .sim-body-grid.sim-grid-desktop {
-  grid-template-columns: 245px minmax(0, 1fr) 215px;
+  grid-template-columns: minmax(0, 1fr) 235px 205px;
+}
+
+.sim-layout-right-rail .sim-col-main {
+  order: 1;
+}
+
+.sim-layout-right-rail .sim-col-workbench {
+  order: 2;
+  border-left: 1px solid var(--sim-border);
+  border-right: 0;
 }
 
 .sim-layout-right-rail .sim-col-sidebar {
@@ -3431,18 +3438,48 @@
   border-left: 1px solid var(--sim-border);
 }
 
-.sim-layout-right-rail .sim-col-main {
-  order: 2;
-}
-
-.sim-layout-right-rail .sim-col-workbench {
-  order: 1;
-  border-left: 0;
-  border-right: 1px solid var(--sim-border);
-}
-
 .sim-layout-command-split .sim-body-grid.sim-grid-desktop {
-  grid-template-columns: 205px minmax(0, 1fr) 280px;
+  grid-template-columns: 205px minmax(0, 1fr) 260px;
+}
+
+.sim-layout-command-split .sim-col-sidebar {
+  border-right-color: color-mix(in srgb, var(--sim-accent) 32%, var(--sim-border));
+}
+
+.sim-body-grid.sim-grid-desktop.sim-no-workbench {
+  grid-template-columns: 215px minmax(0, 1fr);
+}
+
+.sim-layout-right-rail .sim-body-grid.sim-grid-desktop.sim-no-workbench {
+  grid-template-columns: minmax(0, 1fr) 205px;
+}
+
+.sim-layout-command-split .sim-body-grid.sim-grid-desktop.sim-no-workbench {
+  grid-template-columns: 205px minmax(0, 1fr);
+}
+
+.sim-layout-topbar .sim-body-grid.sim-grid-desktop.sim-no-workbench,
+.sim-layout-dock .sim-body-grid.sim-grid-desktop.sim-no-workbench,
+.sim-layout-zen-focus .sim-body-grid.sim-grid-desktop.sim-no-workbench {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Authentic zen-focus borderless transparent header & dock floating header */
+.sim-layout-zen-focus .sim-header {
+  border-bottom-color: transparent;
+  background: transparent;
+}
+
+.sim-layout-dock .sim-desktop-frame .sim-header {
+  margin: 8px 10px 0;
+  border-radius: 14px;
+  border: 1px solid var(--sim-border);
+  background: color-mix(in srgb, var(--sim-surface) 84%, transparent);
+  box-shadow: 0 10px 24px -16px rgba(15, 23, 42, 0.35);
+}
+
+.sim-layout-dock .sim-desktop-frame .sim-timeline-content {
+  padding-bottom: 56px;
 }
 
 /* Segmented Workbench / Home Switcher */
@@ -3471,57 +3508,250 @@
   color: var(--accent-ink) !important;
 }
 
-/* Topbar layout preset inside simulator */
+/* Topbar layout preset matching real TopNavShellBar */
 .sim-theme-topbar {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 16px;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--sim-border);
-  background: var(--sim-sidebar, var(--sim-surface));
+  background: color-mix(in srgb, var(--sim-sidebar, var(--sim-surface)) 94%, transparent);
   color: var(--sim-ink);
-  font-size: 12.5px;
+  font-size: 12px;
+  overflow: hidden;
+}
+
+.sim-theme-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sim-topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sim-ink);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.sim-topbar-brand:hover {
+  background: var(--sim-surface-2);
+}
+
+.sim-topbar-sep {
+  width: 1px;
+  height: 15px;
+  background: var(--sim-border);
+  flex-shrink: 0;
 }
 
 .sim-theme-topbar-tabs {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sim-theme-topbar-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .sim-theme-topbar-tabs button {
-  padding: 4px 10px;
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--sim-ink);
   opacity: 0.72;
   font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sim-theme-topbar-tabs button:hover {
+  opacity: 0.95;
+  background: var(--sim-surface-2);
 }
 
 .sim-theme-topbar-tabs button.active {
   opacity: 1;
   background: var(--sim-accent-soft, var(--sim-surface-2));
   color: var(--sim-accent);
-  border-color: var(--sim-border);
+  border-color: color-mix(in srgb, var(--sim-accent) 32%, transparent);
 }
 
-/* Floating bottom Dock preset inside simulator */
+.sim-theme-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.sim-topbar-kbd {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--sim-border);
+  background: color-mix(in srgb, var(--sim-bg) 70%, transparent);
+  color: var(--sim-muted);
+  font-size: 10.5px;
+  font-family: ui-monospace, monospace;
+}
+
+.sim-topbar-icon-btn,
+.sim-topbar-drawer-btn,
+.sim-header-icon-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sim-ink);
+  opacity: 0.78;
+  flex-shrink: 0;
+}
+
+.sim-topbar-drawer-btn:hover,
+.sim-header-icon-btn:hover {
+  opacity: 1;
+  background: var(--sim-surface-2);
+}
+
+.sim-topbar-drawer-btn.active,
+.sim-header-icon-btn.active {
+  opacity: 1;
+  background: var(--sim-accent-soft, var(--sim-surface-2));
+  color: var(--sim-accent);
+  border-color: color-mix(in srgb, var(--sim-accent) 32%, transparent);
+}
+
+.sim-topbar-run-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--sim-accent);
+}
+
+.sim-wb-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--sim-border);
+  background: transparent;
+  color: var(--sim-ink);
+  opacity: 0.78;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sim-wb-toggle-btn:hover {
+  opacity: 1;
+  background: var(--sim-surface-2);
+}
+
+.sim-wb-toggle-btn.active {
+  opacity: 1;
+  background: var(--sim-accent-soft, var(--sim-surface-2));
+  color: var(--sim-accent);
+  border-color: color-mix(in srgb, var(--sim-accent) 32%, transparent);
+}
+
+/* Floating bottom Dock (full bar on home / expanded, bottom-left capsule in session) */
 .sim-floating-dock-wrap {
+  position: relative;
+  z-index: 3;
   flex-shrink: 0;
   display: flex;
   justify-content: center;
-  padding: 8px 12px;
-  background: var(--sim-bg);
+  padding: 6px 12px 10px;
+}
+
+.sim-dock-capsule {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--sim-border);
+  background: color-mix(in srgb, var(--sim-surface) 90%, transparent);
+  box-shadow: 0 12px 26px -10px rgba(0, 0, 0, 0.3);
+}
+
+.sim-dock-capsule button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--sim-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sim-dock-capsule button:hover,
+.sim-dock-capsule button.active {
+  background: var(--sim-accent-soft, var(--sim-surface-2));
+  color: var(--sim-accent);
+}
+
+.sim-dock-session-expanded {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.sim-dock-session-expanded .sim-floating-dock {
+  pointer-events: auto;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 .sim-floating-dock {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px;
+  gap: 3px;
+  padding: 4px;
   border-radius: 9999px;
   border: 1px solid var(--sim-border);
   background: color-mix(in srgb, var(--sim-surface) 92%, transparent);
@@ -3531,21 +3761,148 @@
 .sim-floating-dock button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 12px;
+  gap: 4px;
+  padding: 5px 10px;
   border-radius: 9999px;
   border: 0;
   background: transparent;
   color: var(--sim-ink);
-  opacity: 0.72;
+  opacity: 0.76;
   font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .sim-floating-dock button.active {
   opacity: 1;
   background: var(--sim-accent);
   color: var(--sim-accent-ink);
+}
+
+/* Slide-over session drawer (topbar=right, dock/zen-focus=left) */
+.sim-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  border: 0;
+  background: rgba(9, 13, 22, 0.34);
+  cursor: pointer;
+}
+
+.sim-drawer-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 13;
+  width: min(240px, 78%);
+  display: flex;
+  flex-direction: column;
+  background: var(--sim-sidebar, var(--sim-surface));
+  color: var(--sim-ink);
+  box-shadow: 0 20px 50px -18px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.sim-drawer-panel.is-right {
+  right: 0;
+  border-left: 1px solid var(--sim-border);
+}
+
+.sim-drawer-panel.is-left {
+  left: 0;
+  border-right: 1px solid var(--sim-border);
+}
+
+.sim-drawer-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--sim-border);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.sim-drawer-head button {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--sim-muted);
+}
+
+.sim-drawer-head button:hover {
+  background: var(--sim-surface-2);
+  color: var(--sim-ink);
+}
+
+.sim-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Authentic 28px CommandStatusBar for command-split */
+.sim-command-statusbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+  border-top: 1px solid color-mix(in srgb, var(--sim-accent) 32%, var(--sim-border));
+  background: color-mix(in srgb, var(--sim-surface) 92%, transparent);
+  color: var(--sim-muted);
+  font-family: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  overflow: hidden;
+}
+
+.sim-cmd-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sim-cmd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--sim-accent-soft, var(--sim-surface-2));
+  color: var(--sim-accent);
+  font-weight: 700;
+  font-size: 9.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sim-cmd-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--sim-accent);
+}
+
+.sim-cmd-proj {
+  color: var(--sim-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-cmd-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 /* Theme-native Homepage Preview Stage */
@@ -3771,14 +4128,49 @@
 }
 
 @container (max-width: 780px) {
-  .sim-body-grid.sim-grid-desktop {
+  .sim-topbar-kbd {
+    display: none;
+  }
+  .sim-cmd-metric:first-child {
+    display: none;
+  }
+  .sim-host-frame .sim-body-grid.sim-grid-desktop {
+    grid-template-columns: 165px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .sim-host-frame .sim-body-grid.sim-grid-desktop.sim-no-workbench {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .sim-host-frame.sim-layout-topbar .sim-body-grid.sim-grid-desktop,
+  .sim-host-frame.sim-layout-dock .sim-body-grid.sim-grid-desktop,
+  .sim-host-frame.sim-layout-zen-focus .sim-body-grid.sim-grid-desktop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sim-host-frame.sim-layout-right-rail .sim-body-grid.sim-grid-desktop {
+    grid-template-columns: minmax(0, 1fr) 165px;
+  }
+  .sim-host-frame.sim-layout-right-rail .sim-col-sidebar {
+    order: 2;
+  }
+  .sim-host-frame.sim-layout-right-rail .sim-col-workbench {
+    order: 3;
+  }
+  .sim-host-frame.sim-layout-command-split .sim-body-grid.sim-grid-desktop {
     grid-template-columns: 165px minmax(0, 1fr);
   }
-  .sim-body-grid.sim-grid-desktop .sim-col-workbench {
+  .sim-host-frame .sim-body-grid.sim-grid-desktop .sim-col-main,
+  .sim-host-frame .sim-body-grid.sim-grid-desktop .sim-col-sidebar {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .sim-host-frame .sim-body-grid.sim-grid-desktop .sim-col-workbench {
     grid-column: 1 / -1;
     border-left: 0;
+    border-right: 0;
     border-top: 1px solid var(--sim-border);
     max-height: 175px;
+    min-height: 0;
+    overflow: hidden;
   }
 }
 
@@ -4238,8 +4630,9 @@
 }
 
 @media (max-width: 900px) {
-  .sim-body-grid.sim-grid-desktop {
+  .sim-host-frame .sim-body-grid.sim-grid-desktop {
     grid-template-columns: 1fr;
+    grid-template-rows: auto;
   }
 }
 

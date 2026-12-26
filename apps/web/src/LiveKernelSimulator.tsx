@@ -23,15 +23,21 @@ import {
   type OmniWorkbenchViewSpec
 } from "@codex-omni/plugin-sdk";
 import {
+  Activity,
   AlertTriangle,
+  Command,
+  Cpu,
   Crosshair,
   FileCode2,
   Folder,
+  FolderKanban,
   GitBranch,
   Home,
+  Menu,
   MessageSquare,
   Monitor,
   Moon,
+  PanelRight,
   Pause,
   Play,
   Send,
@@ -39,6 +45,7 @@ import {
   Sparkles,
   Sun,
   Terminal,
+  X,
   Zap
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
@@ -239,6 +246,9 @@ export function LiveKernelSimulator({
   );
   const [simSurface, setSimSurface] = useState<"workbench" | "home">("workbench");
   const [liveAnim, setLiveAnim] = useState<boolean>(() => defaultLiveAnimation());
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [dockExpanded, setDockExpanded] = useState(false);
+  const [workbenchOverride, setWorkbenchOverride] = useState<boolean | null>(null);
   isDarkRef.current = isDark;
   const [viewport, setViewport] = useState<"desktop" | "mobile">(() =>
     typeof window !== "undefined" && window.innerWidth <= 767 ? "mobile" : "desktop"
@@ -594,6 +604,23 @@ export function LiveKernelSimulator({
   const layoutMode = effectiveTheme?.layoutMode ?? "left-rail";
   const chatStyle = effectiveTheme?.chatStyle ?? "editorial";
   const homeStyle = effectiveTheme?.homeStyle ?? "studio";
+  const isOverlayLayout =
+    layoutMode === "topbar" || layoutMode === "dock" || layoutMode === "zen-focus";
+  const drawerSide: "left" | "right" | null =
+    layoutMode === "topbar" ? "right" : layoutMode === "dock" || layoutMode === "zen-focus" ? "left" : null;
+  const pluginStatusItems = [...leftStatus, ...rightStatus].filter(
+    (entry) => entry.pluginId !== "@omni-builtin/statusbar"
+  );
+  const showPluginStatusbar =
+    xray || pluginStatusItems.length > 0;
+  const workbenchDefaultOpen = customViews.length > 0 || !isOverlayLayout;
+  const desktopWorkbenchOpen = workbenchOverride ?? workbenchDefaultOpen;
+
+  useEffect(() => {
+    setDrawerOpen(false);
+    setDockExpanded(false);
+    setWorkbenchOverride(null);
+  }, [manifest.id, layoutMode]);
 
   // Match theme preview tokens faithfully when polarity matches the theme's native bias;
   // flip cleanly to themeColorDark / themeColorLight when the user toggles polarity manually.
@@ -645,9 +672,14 @@ export function LiveKernelSimulator({
     </div>
   );
 
-  const showSidebar = viewport === "desktop" || mobileSimPane === "sidebar";
+  const showSidebar =
+    viewport === "mobile"
+      ? mobileSimPane === "sidebar"
+      : !isOverlayLayout;
   const showMain = viewport === "desktop" || mobileSimPane === "chat";
-  const showWorkbench = viewport === "desktop" || mobileSimPane === "workbench";
+  const showWorkbench =
+    viewport === "mobile" ? mobileSimPane === "workbench" : desktopWorkbenchOpen;
+  const showOverlayDrawer = viewport === "desktop" && isOverlayLayout && drawerOpen && drawerSide !== null;
 
   return (
     <div className="sim-shell-wrapper">
@@ -820,6 +852,40 @@ export function LiveKernelSimulator({
                 <span>首页：{homeStyle}</span>
                 <span>对话：{chatStyle}</span>
               </div>
+
+              {layoutMode === "dock" && viewport === "desktop" ? (
+                <div className="sim-floating-dock-wrap sim-home-dock-wrap">
+                  <div className="sim-floating-dock" role="toolbar" aria-label="悬浮 Dock 导航">
+                    <button type="button" className="active" onClick={() => setSimSurface("home")}>
+                      <Home size={13} />
+                      <span>桌面</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSimSurface("workbench");
+                        setDrawerOpen(true);
+                      }}
+                    >
+                      <FolderKanban size={13} />
+                      <span>工程</span>
+                    </button>
+                    {projects.slice(0, 2).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveProjectId(p.id);
+                          setSimSurface("workbench");
+                        }}
+                      >
+                        <Folder size={13} />
+                        <span>{p.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : (
             <>
@@ -851,229 +917,406 @@ export function LiveKernelSimulator({
               ) : null}
 
               {layoutMode === "topbar" && viewport === "desktop" ? (
-                <div className="sim-theme-topbar">
-                  <strong>{effectiveTheme?.name ?? manifest.name}</strong>
-                  <div className="sim-theme-topbar-tabs">
-                    {projects.map((p) => (
+                <div className="sim-theme-topbar" aria-label="顶部全局工作台导航">
+                  <div className="sim-theme-topbar-left">
+                    <button
+                      type="button"
+                      className="sim-topbar-brand"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        setSimSurface("home");
+                      }}
+                      title="返回总览主页"
+                    >
+                      <span className="sim-home-dot" />
+                      <strong>Omni</strong>
+                    </button>
+                    <span className="sim-topbar-sep" aria-hidden="true" />
+                    <nav className="sim-theme-topbar-tabs" aria-label="工程标签">
                       <button
-                        key={p.id}
                         type="button"
-                        className={p.id === activeProjectId ? "active" : ""}
-                        onClick={() => setActiveProjectId(p.id)}
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          setSimSurface("home");
+                        }}
                       >
-                        {p.name}
+                        <Home size={12} />
+                        <span>总览</span>
                       </button>
-                    ))}
+                      {projects.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className={p.id === activeProjectId ? "active" : ""}
+                          onClick={() => {
+                            setActiveProjectId(p.id);
+                            setDrawerOpen(false);
+                          }}
+                        >
+                          {p.name}
+                        </button>
+                      ))}
+                    </nav>
+                  </div>
+                  <div className="sim-theme-topbar-right">
+                    <span className="sim-topbar-kbd" aria-hidden="true">
+                      <Command size={11} />
+                      <span>⌘K</span>
+                    </span>
+                    <span className="sim-topbar-icon-btn" title="运行中心" aria-label="运行中心">
+                      <Activity size={13} />
+                      <span className="sim-topbar-run-dot" />
+                    </span>
+                    <button
+                      type="button"
+                      className={`sim-topbar-drawer-btn ${drawerOpen ? "active" : ""}`}
+                      onClick={() => setDrawerOpen((v) => !v)}
+                      aria-label={drawerOpen ? "收起会话抽屉" : "打开右侧会话抽屉"}
+                      title="切换右侧会话抽屉"
+                    >
+                      <PanelRight size={13} />
+                    </button>
                   </div>
                 </div>
               ) : null}
 
               <div
-                className={`sim-body-grid ${viewport === "mobile" ? "sim-grid-mobile" : "sim-grid-desktop"}`}
+                className={`sim-body-grid ${viewport === "mobile" ? "sim-grid-mobile" : "sim-grid-desktop"} ${
+                  !showSidebar ? "sim-no-sidebar" : ""
+                } ${!showWorkbench ? "sim-no-workbench" : ""}`}
               >
-                {/* Region 1: Primary Sidebar */}
-                {showSidebar && (viewport === "mobile" || (layoutMode !== "zen-focus" && layoutMode !== "topbar" && layoutMode !== "dock")) ? (
+                {/* Region 1: Primary Sidebar (permanent for left-rail / right-rail / command-split) */}
+                {showSidebar ? (
                   <div className="sim-col-sidebar">
                     {xrayWrap("shell.sidebar", sidebarOwner, SidebarComp ? <SidebarComp /> : null)}
                   </div>
                 ) : null}
 
-            {/* Region 2: Header + Chat Timeline + Composer */}
-            {showMain ? (
-              <div className="sim-col-main">
-                <header className="sim-header">
-                  <div className="sim-header-left">
-                    <strong className="sim-header-title">
-                      {activeSession?.title ?? "工作台会话"}
-                    </strong>
-                    <span className="sim-badge">{manifest.name}</span>
-                  </div>
-                  <div className="sim-header-meta">
-                    {pluginEnabled && hasShaders ? (
-                      <span className="sim-shader-tag">
-                        <Sparkles size={11} aria-hidden="true" />
-                        <span>GLSL 3D</span>
-                      </span>
-                    ) : null}
-                    <span className="sim-meta-ver">OmniKernel v0.3</span>
-                  </div>
-                </header>
+                {/* Region 2: Header + Chat Timeline + Composer */}
+                {showMain ? (
+                  <div className="sim-col-main">
+                    <header className="sim-header">
+                      <div className="sim-header-left">
+                        {viewport === "desktop" && (layoutMode === "zen-focus" || layoutMode === "dock") ? (
+                          <button
+                            type="button"
+                            className={`sim-header-icon-btn ${drawerOpen ? "active" : ""}`}
+                            onClick={() => setDrawerOpen((v) => !v)}
+                            title="打开工程与对话抽屉"
+                            aria-label="打开工程与对话抽屉"
+                          >
+                            <Menu size={13} />
+                          </button>
+                        ) : null}
+                        <strong className="sim-header-title">
+                          {activeSession?.title ?? "工作台会话"}
+                        </strong>
+                        <span className="sim-badge">{manifest.name}</span>
+                      </div>
+                      <div className="sim-header-meta">
+                        {pluginEnabled && hasShaders ? (
+                          <span className="sim-shader-tag">
+                            <Sparkles size={11} aria-hidden="true" />
+                            <span>GLSL 3D</span>
+                          </span>
+                        ) : null}
+                        {viewport === "desktop" ? (
+                          <button
+                            type="button"
+                            className={`sim-wb-toggle-btn ${desktopWorkbenchOpen ? "active" : ""}`}
+                            onClick={() => setWorkbenchOverride(!desktopWorkbenchOpen)}
+                            title={desktopWorkbenchOpen ? "收起工作台" : "打开右侧工作台"}
+                            aria-pressed={desktopWorkbenchOpen}
+                          >
+                            <PanelRight size={12} aria-hidden="true" />
+                            <span>工作台</span>
+                          </button>
+                        ) : null}
+                        <span className="sim-meta-ver">OmniKernel v0.3</span>
+                      </div>
+                    </header>
 
-                <div className="sim-timeline">
-                  {pluginEnabled && effectiveShaderGlsl ? (
-                    <ShaderPreviewLayer
-                      glslSource={effectiveShaderGlsl}
-                      isDark={isDark}
-                      live={liveAnim}
-                      onCompileError={setShaderError}
-                    />
-                  ) : null}
+                    <div className="sim-timeline">
+                      {pluginEnabled && effectiveShaderGlsl ? (
+                        <ShaderPreviewLayer
+                          glslSource={effectiveShaderGlsl}
+                          isDark={isDark}
+                          live={liveAnim}
+                          onCompileError={setShaderError}
+                        />
+                      ) : null}
 
-                  <div className="sim-timeline-content">
-                    <div className="sim-msg-user">
-                      验证当前插件对微内核区域的接管、包装与状态栏实时扩展效果
-                    </div>
-                    <div className="sim-exec-rail" style={{ borderLeftColor: accentColor }}>
-                      <Zap size={12} aria-hidden="true" style={{ color: accentColor }} />
-                      <span>
-                        Execution Rail · 已激活：{pluginEnabled ? manifest.id : "仅内置模块"}
-                        {sidebarOwner !== "@omni-builtin/sidebar"
-                          ? ` · 侧边栏已由 ${sidebarOwner} 接管`
-                          : ""}
-                        {(composerDesc?.activeWrapperPluginIds.length ?? 0) > 0
-                          ? ` · 输入框已挂载包装器`
-                          : ""}
-                      </span>
-                    </div>
-                    <div className="sim-msg-ai">
-                      当前运行在真实 <code>OmniKernel</code> 微内核容器中。点击上方{" "}
-                      <strong>「插件已热挂载」</strong> 可实时对比原生与插件态差异，或点击左侧工程/会话验证数据联动。
-                    </div>
-                  </div>
-                </div>
+                      <div className="sim-timeline-content">
+                        <div className="sim-msg-user">
+                          验证当前插件对微内核区域的接管、包装与状态栏实时扩展效果
+                        </div>
+                        <div className="sim-exec-rail" style={{ borderLeftColor: accentColor }}>
+                          <Zap size={12} aria-hidden="true" style={{ color: accentColor }} />
+                          <span>
+                            Execution Rail · 已激活：{pluginEnabled ? manifest.id : "仅内置模块"}
+                            {sidebarOwner !== "@omni-builtin/sidebar"
+                              ? ` · 侧边栏已由 ${sidebarOwner} 接管`
+                              : ""}
+                            {(composerDesc?.activeWrapperPluginIds.length ?? 0) > 0
+                              ? ` · 输入框已挂载包装器`
+                              : ""}
+                          </span>
+                        </div>
+                        <div className="sim-msg-ai">
+                          当前运行在真实 <code>OmniKernel</code> 微内核容器中。点击上方{" "}
+                          <strong>「插件已挂载」</strong> 可实时对比原生与插件态差异，或切换右上角{" "}
+                          <strong>工作台 / 抽屉</strong> 验证真实布局拓扑。
+                        </div>
+                      </div>
 
-                <div className="sim-composer-slot">
-                  {xrayWrap(
-                    "shell.composer",
-                    composerDesc?.activeWrapperPluginIds[0] ??
-                      composerDesc?.activeOwnerPluginId ??
-                      "@omni-builtin/composer",
-                    ComposerComp ? <ComposerComp /> : null
-                  )}
-                </div>
-              </div>
-            ) : null}
-
-            {/* Region 3: Right LiveWorkbench */}
-            {showWorkbench && (viewport === "mobile" || layoutMode !== "zen-focus" || customViews.length > 0) ? (
-              <div className="sim-col-workbench">
-                {xrayWrap(
-                  "shell.workbench",
-                  customViews[0]?.pluginId ?? "@omni-builtin/workbench",
-                  <div className="sim-workbench-inner">
-                    <div className="sim-wb-tabs">
-                      <button
-                        type="button"
-                        onClick={() => setActiveWorkbenchTab("terminal")}
-                        className={activeWorkbenchTab === "terminal" ? "active" : ""}
-                      >
-                        <Terminal size={12} aria-hidden="true" />
-                        <span>终端</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveWorkbenchTab("files")}
-                        className={activeWorkbenchTab === "files" ? "active" : ""}
-                      >
-                        <FileCode2 size={12} aria-hidden="true" />
-                        <span>文件</span>
-                      </button>
-                      {customViews.map((v) => (
-                        <button
-                          key={v.id}
-                          type="button"
-                          onClick={() => setActiveWorkbenchTab(v.id)}
-                          className={`plugin-tab ${activeWorkbenchTab === v.id ? "active" : ""}`}
-                        >
-                          {v.item.title}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="sim-wb-body">
-                      {(() => {
-                        const matched = customViews.find((v) => v.id === activeWorkbenchTab);
-                        if (matched) {
-                          const ViewComp = matched.item.component;
-                          return (
-                            <ViewComp projectId={activeProjectId} sessionId={activeSessionId} />
-                          );
-                        }
-                        if (activeWorkbenchTab === "files") {
-                          return (
-                            <div className="sim-file-tree">
-                              <div className="sim-file-row">
-                                <Folder size={13} /> packages/plugin-sdk/src
-                              </div>
-                              <div className="sim-file-row indent">
-                                <FileCode2 size={13} /> kernel.ts
-                              </div>
-                              <div className="sim-file-row indent">
-                                <FileCode2 size={13} /> regions.ts
-                              </div>
-                              <div className="sim-file-row indent">
-                                <FileCode2 size={13} /> hooks.ts
-                              </div>
-                            </div>
-                          );
-                        }
-                        return (
-                          <div className="sim-term-output">
-                            <div>$ omni-pkg check .</div>
-                            <div className="ok">
-                              ✓ Valid Schema v3 ({manifest.id}@{manifest.version})
-                            </div>
-                            <div>
-                              {customViews.length > 0
-                                ? `→ 已自动展开扩展视图：${customViews[0]?.item.title}`
-                                : "$ Ready."}
+                      {/* Authentic FloatingOsDock session capsule (bottom-left) inside dock layout */}
+                      {layoutMode === "dock" && viewport === "desktop" ? (
+                        dockExpanded ? (
+                          <div className="sim-dock-session-expanded">
+                            <div className="sim-floating-dock" role="toolbar" aria-label="展开的 Dock">
+                              <button type="button" onClick={() => setSimSurface("home")}>
+                                <Home size={12} />
+                                <span>桌面</span>
+                              </button>
+                              <button
+                                type="button"
+                                className={drawerOpen ? "active" : ""}
+                                onClick={() => setDrawerOpen((v) => !v)}
+                              >
+                                <FolderKanban size={12} />
+                                <span>抽屉</span>
+                              </button>
+                              {projects.slice(0, 2).map((p) => (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  className={p.id === activeProjectId ? "active" : ""}
+                                  onClick={() => setActiveProjectId(p.id)}
+                                >
+                                  <Folder size={12} />
+                                  <span>{p.name}</span>
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                onClick={() => setDockExpanded(false)}
+                                aria-label="收起 Dock"
+                                title="收起 Dock"
+                              >
+                                <X size={12} />
+                              </button>
                             </div>
                           </div>
-                        );
-                      })()}
+                        ) : (
+                          <div className="sim-dock-capsule" role="toolbar" aria-label="Dock 快捷胶囊">
+                            <button
+                              type="button"
+                              className={drawerOpen ? "active" : ""}
+                              onClick={() => setDrawerOpen((v) => !v)}
+                              title="展开工程与对话抽屉"
+                            >
+                              <FolderKanban size={13} />
+                              <span>工程</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSimSurface("home")}
+                              title="返回浮岛桌面"
+                              aria-label="返回浮岛桌面"
+                            >
+                              <Home size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDockExpanded(true)}
+                              title="展开灵动 Dock"
+                              aria-label="展开灵动 Dock"
+                            >
+                              <Sparkles size={12} />
+                            </button>
+                          </div>
+                        )
+                      ) : null}
+                    </div>
+
+                    <div className="sim-composer-slot">
+                      {xrayWrap(
+                        "shell.composer",
+                        composerDesc?.activeWrapperPluginIds[0] ??
+                          composerDesc?.activeOwnerPluginId ??
+                          "@omni-builtin/composer",
+                        ComposerComp ? <ComposerComp /> : null
+                      )}
                     </div>
                   </div>
-                )}
-              </div>
-            ) : null}
-          </div>
+                ) : null}
 
-          {/* Floating Bottom Dock Bar when layoutMode === "dock" */}
-          {layoutMode === "dock" && viewport === "desktop" ? (
-            <div className="sim-floating-dock-wrap">
-              <div className="sim-floating-dock">
-                {projects.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={p.id === activeProjectId ? "active" : ""}
-                    onClick={() => setActiveProjectId(p.id)}
-                  >
-                    <Folder size={13} />
-                    <span>{p.name}</span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setSimSurface("home")}
-                >
-                  <Home size={13} />
-                  <span>主页</span>
-                </button>
-              </div>
-            </div>
-          ) : null}
+                {/* Region 3: LiveWorkbench (right side in left-rail/topbar/dock, middle in right-rail) */}
+                {showWorkbench ? (
+                  <div className="sim-col-workbench">
+                    {xrayWrap(
+                      "shell.workbench",
+                      customViews[0]?.pluginId ?? "@omni-builtin/workbench",
+                      <div className="sim-workbench-inner">
+                        <div className="sim-wb-tabs">
+                          <button
+                            type="button"
+                            onClick={() => setActiveWorkbenchTab("terminal")}
+                            className={activeWorkbenchTab === "terminal" ? "active" : ""}
+                          >
+                            <Terminal size={12} aria-hidden="true" />
+                            <span>终端</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveWorkbenchTab("files")}
+                            className={activeWorkbenchTab === "files" ? "active" : ""}
+                          >
+                            <FileCode2 size={12} aria-hidden="true" />
+                            <span>文件</span>
+                          </button>
+                          {customViews.map((v) => (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => setActiveWorkbenchTab(v.id)}
+                              className={`plugin-tab ${activeWorkbenchTab === v.id ? "active" : ""}`}
+                            >
+                              {v.item.title}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="sim-wb-body">
+                          {(() => {
+                            const matched = customViews.find((v) => v.id === activeWorkbenchTab);
+                            if (matched) {
+                              const ViewComp = matched.item.component;
+                              return (
+                                <ViewComp projectId={activeProjectId} sessionId={activeSessionId} />
+                              );
+                            }
+                            if (activeWorkbenchTab === "files") {
+                              return (
+                                <div className="sim-file-tree">
+                                  <div className="sim-file-row">
+                                    <Folder size={13} /> packages/plugin-sdk/src
+                                  </div>
+                                  <div className="sim-file-row indent">
+                                    <FileCode2 size={13} /> kernel.ts
+                                  </div>
+                                  <div className="sim-file-row indent">
+                                    <FileCode2 size={13} /> regions.ts
+                                  </div>
+                                  <div className="sim-file-row indent">
+                                    <FileCode2 size={13} /> hooks.ts
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return (
+                              <div className="sim-term-output">
+                                <div>$ omni-pkg check .</div>
+                                <div className="ok">
+                                  ✓ Valid Schema v3 ({manifest.id}@{manifest.version})
+                                </div>
+                                <div>
+                                  {customViews.length > 0
+                                    ? `→ 已自动展开扩展视图：${customViews[0]?.item.title}`
+                                    : "$ Ready."}
+                                </div>
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
 
-          {/* Region 4: Bottom Statusbar */}
-          <footer className="sim-statusbar">
-            {xrayWrap(
-              "shell.statusbar",
-              rightStatus[0]?.pluginId ?? "@omni-builtin/statusbar",
-              <div className="sim-statusbar-inner">
-                <div className="sim-sb-side">
-                  {leftStatus.map((entry) => {
-                    const Comp = entry.item.component;
-                    return <Comp key={`${entry.pluginId}:${entry.id}`} isDark={isDark} />;
-                  })}
-                </div>
-                <div className="sim-sb-side">
-                  {rightStatus.map((entry) => {
-                    const Comp = entry.item.component;
-                    return <Comp key={`${entry.pluginId}:${entry.id}`} isDark={isDark} />;
-                  })}
-                </div>
+                {/* Slide-over overlay drawer for topbar (right) / dock & zen-focus (left) */}
+                {showOverlayDrawer ? (
+                  <>
+                    <button
+                      type="button"
+                      className="sim-drawer-scrim"
+                      aria-label="收起会话抽屉"
+                      onClick={() => setDrawerOpen(false)}
+                    />
+                    <div
+                      className={`sim-drawer-panel ${drawerSide === "right" ? "is-right" : "is-left"}`}
+                      role="dialog"
+                      aria-label={drawerSide === "right" ? "右侧会话抽屉" : "左侧工程抽屉"}
+                    >
+                      <div className="sim-drawer-head">
+                        <span>{drawerSide === "right" ? "会话抽屉" : "工程与对话"}</span>
+                        <button
+                          type="button"
+                          onClick={() => setDrawerOpen(false)}
+                          aria-label="关闭抽屉"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                      <div className="sim-drawer-body">
+                        {xrayWrap("shell.sidebar", sidebarOwner, SidebarComp ? <SidebarComp /> : null)}
+                      </div>
+                    </div>
+                  </>
+                ) : null}
               </div>
-            )}
-          </footer>
+
+              {/* Authentic 28px CommandStatusBar for layoutMode === "command-split" */}
+              {layoutMode === "command-split" && viewport === "desktop" ? (
+                <footer className="sim-command-statusbar" aria-label="底部指令状态栏">
+                  <div className="sim-cmd-side">
+                    <span className="sim-cmd-pill">
+                      <span className="sim-cmd-dot" />
+                      <span>{effectiveTheme?.enName ?? manifest.name}</span>
+                    </span>
+                    <span className="sim-cmd-proj">
+                      WS:{projects.find((p) => p.id === activeProjectId)?.name ?? "codex-omni"}
+                    </span>
+                  </div>
+                  <div className="sim-cmd-side">
+                    <span className="sim-cmd-metric">
+                      <Cpu size={11} />
+                      <span>CPU 12% · MEM 48%</span>
+                    </span>
+                    <span className="sim-cmd-metric">
+                      <Activity size={11} />
+                      <span>RUN:{sessions.filter((s) => s.isRunning).length}</span>
+                    </span>
+                    <span className="sim-cmd-metric">
+                      <Command size={11} />
+                      <span>⌘K</span>
+                    </span>
+                  </div>
+                </footer>
+              ) : null}
+
+              {/* Region 4: PluginStatusBar (shown only when a plugin contributes items or X-ray is on) */}
+              {showPluginStatusbar ? (
+                <footer className="sim-statusbar">
+                  {xrayWrap(
+                    "shell.statusbar",
+                    pluginStatusItems[0]?.pluginId ?? "@omni-builtin/statusbar",
+                    <div className="sim-statusbar-inner">
+                      <div className="sim-sb-side">
+                        {leftStatus.map((entry) => {
+                          const Comp = entry.item.component;
+                          return <Comp key={`${entry.pluginId}:${entry.id}`} isDark={isDark} />;
+                        })}
+                      </div>
+                      <div className="sim-sb-side">
+                        {rightStatus.map((entry) => {
+                          const Comp = entry.item.component;
+                          return <Comp key={`${entry.pluginId}:${entry.id}`} isDark={isDark} />;
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </footer>
+              ) : null}
             </>
           )}
         </div>
