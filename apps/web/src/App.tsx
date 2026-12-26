@@ -943,6 +943,7 @@ export function App() {
 
   const orderedPackages = useMemo(() => catalog(packages, category, query, order), [packages, category, query, order]);
   const newcomers = useMemo(() => catalog(packages,'all','','published'), [packages]);
+  const newestListingIds = useMemo(() => new Set(newcomers.slice(0, 3).map((pkg) => pkg.id)), [newcomers]);
   const collection = newcomers.filter(pkg => illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia));
   const featuredPkg = collection[featuredIdx] ?? collection[0];
   const openMarket = () => { setQuery(''); setCategory('all'); setOrder('published'); setNav('marketplace'); };
@@ -1346,7 +1347,7 @@ export function App() {
                     pkg.manifest.contributes.shaders.length > 0;
                   const isDarkPreview = has3d || pkg.category === "statusbar-widget" || pkg.kind === "fullstack";
                   const publishedAt = Date.parse(pkg.publishedAt ?? pkg.updatedAt);
-                  const isNewListing = Number.isFinite(publishedAt) && Date.now() - publishedAt < 30 * 24 * 60 * 60 * 1000;
+                  const isNewListing = newestListingIds.has(pkg.id) && Number.isFinite(publishedAt) && Date.now() - publishedAt < 30 * 24 * 60 * 60 * 1000;
 
                   return (
                     <article key={pkg.id} className="market-card">
