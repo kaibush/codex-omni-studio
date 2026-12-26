@@ -1,6 +1,7 @@
-import type {
-  OmniMarketplacePackageSummary,
-  OmniPluginManifest
+import {
+  OFFICIAL_3D_SHADERS_CATALOG,
+  type OmniMarketplacePackageSummary,
+  type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
 import {
   ArrowUpRight,
@@ -17,6 +18,7 @@ import {
   Play,
   Plus,
   Rocket,
+  RotateCcw,
   Search,
   Send,
   Sliders,
@@ -55,10 +57,54 @@ interface PackageVersionDto {
 }
 
 const WORKSPACE_TEMPLATES = [
-  { id: "sidebar-override", label: "侧栏整块替换 (sidebar-override)" },
-  { id: "statusbar-fullstack", label: "全栈状态栏探针 (statusbar-fullstack)" },
-  { id: "workbench-tab", label: "右侧工作台视图 (workbench-tab)" },
-  { id: "theme-3d-shader", label: "3D 着色器视觉主题 (theme-3d-shader)" }
+  {
+    id: "sidebar-override",
+    tag: "UI REGION",
+    label: "Arc 空间侧边栏整块替换",
+    desc: "接管 shell.sidebar，演示如何读取工程与会话服务并重塑主导航"
+  },
+  {
+    id: "statusbar-fullstack",
+    tag: "FULL-STACK",
+    label: "全栈 GPU 状态栏 + RPC 探针",
+    desc: "前后端同构：服务端动态挂载 RPC 路由，前端向底部状态栏注入实时胶囊"
+  },
+  {
+    id: "workbench-tab",
+    tag: "WORKBENCH",
+    label: "右侧工作台面板 + 输入框增强",
+    desc: "新增右侧工作台主视图，并以洋葱模式包装底部输入框快捷芯片"
+  },
+  {
+    id: "theme-3d-shader",
+    tag: "3D GLSL",
+    label: "冰原行者 · 真 3D 电影着色器主题",
+    desc: "含完整光线步进 GLSL 着色器与亮/暗双极性配色令牌"
+  },
+  {
+    id: "hellfire-3d-theme",
+    tag: "3D VFX",
+    label: "恶灵骑士 · 真 3D 熔岩烈焰主题",
+    desc: "体积黑体火焰特效搭配高对比指令分栏壳层预设"
+  },
+  {
+    id: "megacity-3d-theme",
+    tag: "2049 3D",
+    label: "赛博深城 2049 · 摩天峡谷主题",
+    desc: "3D 摩天楼群与探照灯着色器，默认顶栏壳层布局"
+  },
+  {
+    id: "alpine-3d-theme",
+    tag: "NATURE 3D",
+    label: "雪峰云海 · 高原圣殿 3D 主题",
+    desc: "高海拔 3D 雪峰与云海自然着色器，亮色通透友好"
+  },
+  {
+    id: "kyoto-minimal-theme",
+    tag: "MINIMAL",
+    label: "京都纸本 · 极简零动效主题",
+    desc: "极速省电无 WebGL，专注无界排版与和纸印刷色彩"
+  }
 ];
 
 const MARKET_CATEGORIES = [
@@ -73,21 +119,53 @@ const MARKET_CATEGORIES = [
 const REGION_SNIPPETS: Record<string, { label: string; code: string }> = {
   "shell.sidebar": {
     label: "整块替换左侧边栏 (shell.sidebar)",
-    code: `// 在 manifest.json 中添加 "overrides": ["@omni-builtin/sidebar"]\nctx.ui.replaceRegion("shell.sidebar", () => (\n  <aside style={{ padding: 12 }}>自定义全功能侧边栏</aside>\n));`
+    code: `ctx.ui.replaceRegion("shell.sidebar", () => (\n  <aside style={{ padding: 14, display: "flex", flexDirection: "column", gap: 8 }}>\n    <strong style={{ fontSize: 12, letterSpacing: "0.08em" }}>CUSTOM SIDEBAR</strong>\n    <div style={{ fontSize: 12, opacity: 0.72 }}>已由当前插件接管左侧边栏区域</div>\n  </aside>\n), { priority: 120 });`
   },
   "shell.statusbar": {
     label: "往底部状态栏注入挂件 (shell.statusbar)",
-    code: `ctx.ui.registerStatusbarItem({\n  id: "my-metric",\n  alignment: "right",\n  priority: 100,\n  component: () => <span>自定义状态栏指标</span>\n});`
+    code: `ctx.ui.registerStatusbarItem({\n  id: "custom-status-pill",\n  alignment: "right",\n  priority: 110,\n  component: () => (\n    <span style={{ padding: "1px 8px", borderRadius: 999, border: "1px solid currentColor", fontSize: 11 }}>\n      LIVE · 自定义指标\n    </span>\n  )\n});`
   },
   "shell.composer": {
     label: "包装增强底部输入框 (shell.composer)",
-    code: `ctx.ui.wrapRegion("shell.composer", (Inner) => (props) => (\n  <div>\n    <div style={{ fontSize: 11, padding: "4px 8px" }}>自定义输入增强工具条</div>\n    <Inner {...props} />\n  </div>\n));`
+    code: `ctx.ui.wrapRegion("shell.composer", (Inner) => (props) => (\n  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>\n    <div style={{ fontSize: 11, opacity: 0.75, padding: "2px 6px" }}>快捷指令条 · /review · /test · /deploy</div>\n    <Inner {...props} />\n  </div>\n));`
   },
   "shell.workbench": {
     label: "新增右侧工作台业务视图 (workbench.right)",
-    code: `ctx.ui.registerView({\n  id: "custom-panel",\n  container: "workbench.right",\n  title: "自定义业务面板",\n  component: () => <div style={{ padding: 12 }}>任意自定义业务面板</div>\n});`
+    code: `ctx.ui.registerView({\n  id: "custom-panel",\n  container: "workbench.right",\n  title: "自定义面板",\n  component: () => <div style={{ padding: 14, fontSize: 12 }}>实时挂载的右侧工作台自定义业务面板</div>\n});`
   }
 };
+
+/**
+ * Safely injects a `ctx.*` snippet INSIDE `activate(ctx) { ... }` instead of
+ * appending it at EOF (which caused `ReferenceError: ctx is not defined`).
+ */
+function injectSnippetIntoActivate(source: string, label: string, snippetCode: string): string {
+  const indented = snippetCode
+    .split("\n")
+    .map((line) => `    ${line}`)
+    .join("\n");
+  const block = `\n    // --- ${label} ---\n${indented}\n`;
+
+  // Match the final closing of `activate(ctx) { ... }` right before `});`
+  const closingMatch = source.match(/\n(\s*\}\s*\n\s*\}\s*\)\s*;?\s*)$/);
+  if (closingMatch && closingMatch.index !== undefined) {
+    const insertAt = closingMatch.index;
+    return `${source.slice(0, insertAt)}${block}${source.slice(insertAt)}`;
+  }
+
+  // Fallback: insert right before the last `}` inside activate if formatted inline
+  const activateIdx = source.indexOf("activate(");
+  if (activateIdx >= 0) {
+    const lastBrace = source.lastIndexOf("}");
+    const prevBrace = lastBrace > 0 ? source.lastIndexOf("}", lastBrace - 1) : -1;
+    if (prevBrace > activateIdx) {
+      return `${source.slice(0, prevBrace)}${block}  ${source.slice(prevBrace)}`;
+    }
+  }
+
+  // If the file is blank or malformed, scaffold a valid plugin wrapper
+  return `import React from "react";\nimport { defineClientPlugin } from "@codex-omni/plugin-sdk";\n\nexport default defineClientPlugin({\n  activate(ctx) {${block}  }\n});\n`;
+}
 
 const toRelativeUrl = (url: string): string => {
   if (!url) return "#";
@@ -134,15 +212,16 @@ function PackageSpecimenBanner({
   const num = String(index + 1).padStart(2, "0");
 
   if (pkg.kind === "theme" || pkg.category === "theme-shader") {
+    const has3d = pkg.manifest.contributes.shaders.length > 0;
     return (
       <div className="pkg-specimen specimen-shader">
         <SpecimenShaderCanvas glslSource={resolvePackageShader(pkg)} isDark={isDark} />
         <div className="specimen-overlay-top">
-          <span className="specimen-chip">SPECIMEN {num}</span>
-          <span className="specimen-chip">WEBGL 3D</span>
+          <span className="specimen-chip">PLATE {num}</span>
+          <span className="specimen-chip">{has3d ? "REALTIME 3D GLSL" : "EDITORIAL THEME"}</span>
         </div>
         <div className="specimen-overlay-bottom">
-          <span>GLSL SHADER · DUAL POLARITY</span>
+          <span>{pkg.enName ?? pkg.id}</span>
         </div>
       </div>
     );
@@ -152,8 +231,8 @@ function PackageSpecimenBanner({
     return (
       <div className="pkg-specimen specimen-ui-wire">
         <div className="specimen-overlay-top">
-          <span className="specimen-chip light">SPECIMEN {num}</span>
-          <span className="specimen-chip accent">REGION OVERRIDE</span>
+          <span className="specimen-chip light">PLATE {num}</span>
+          <span className="specimen-chip ink">REGION OVERRIDE</span>
         </div>
         <div className="wire-shell" aria-hidden="true">
           <div className="wire-sidebar">
@@ -180,22 +259,22 @@ function PackageSpecimenBanner({
     return (
       <div className="pkg-specimen specimen-telemetry">
         <div className="specimen-overlay-top">
-          <span className="specimen-chip">SPECIMEN {num}</span>
-          <span className="specimen-chip">CLIENT + RPC</span>
+          <span className="specimen-chip">PLATE {num}</span>
+          <span className="specimen-chip">CLIENT + SERVER RPC</span>
         </div>
         <div className="telemetry-bars" aria-hidden="true">
           <div className="tel-metric">
-            <span>VRAM</span>
+            <span>GPU VRAM</span>
             <strong>18.4 / 24 GB</strong>
             <div className="tel-track">
               <div className="tel-fill" style={{ width: "76%" }} />
             </div>
           </div>
           <div className="tel-metric">
-            <span>THROUGHPUT</span>
+            <span>INFERENCE</span>
             <strong>142 tok/s</strong>
             <div className="tel-track">
-              <div className="tel-fill cyan" style={{ width: "84%" }} />
+              <div className="tel-fill signal" style={{ width: "84%" }} />
             </div>
           </div>
         </div>
@@ -206,8 +285,8 @@ function PackageSpecimenBanner({
   return (
     <div className="pkg-specimen specimen-workbench">
       <div className="specimen-overlay-top">
-        <span className="specimen-chip light">SPECIMEN {num}</span>
-        <span className="specimen-chip accent">WORKBENCH VIEW</span>
+        <span className="specimen-chip light">PLATE {num}</span>
+        <span className="specimen-chip ink">WORKBENCH VIEW</span>
       </div>
       <div className="wb-diagram" aria-hidden="true">
         <div className="wb-tab-row">
@@ -233,6 +312,9 @@ export function App() {
   const [packages, setPackages] = useState<OmniMarketplacePackageSummary[]>([]);
   const [featuredIdx, setFeaturedIdx] = useState(0);
   const [stagePointer, setStagePointer] = useState({ x: 0.5, y: 0.5 });
+  const [toyShaderIdx, setToyShaderIdx] = useState(0);
+  const [toyPointer, setToyPointer] = useState({ x: 0.5, y: 0.5 });
+  const [templateDrawerOpen, setTemplateDrawerOpen] = useState(false);
 
   const [previewPkg, setPreviewPkg] = useState<{
     pkg: OmniMarketplacePackageSummary;
@@ -265,7 +347,6 @@ export function App() {
     window.setTimeout(() => setToast(null), 3600);
   }, []);
 
-  // Sync light/dark polarity to document & theme-color meta
   useEffect(() => {
     document.documentElement.dataset.theme = polarity;
     document.documentElement.style.colorScheme = polarity;
@@ -276,11 +357,10 @@ export function App() {
     }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute("content", polarity === "dark" ? "#0f1217" : "#f4f5f7");
+      meta.setAttribute("content", polarity === "dark" ? "#0c0c0d" : "#ffffff");
     }
   }, [polarity]);
 
-  // Keyboard-first shortcuts (/, 1-4, T, Esc)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -293,6 +373,7 @@ export function App() {
       if (e.key === "Escape") {
         if (previewPkg) setPreviewPkg(null);
         else if (versionsModal) setVersionsModal(null);
+        else if (templateDrawerOpen) setTemplateDrawerOpen(false);
         return;
       }
       if (isEditing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -315,7 +396,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [previewPkg, versionsModal]);
+  }, [previewPkg, versionsModal, templateDrawerOpen]);
 
   const fetchMarketplace = useCallback(async () => {
     const params = new URLSearchParams();
@@ -367,10 +448,21 @@ export function App() {
     void fetchWorkspaces();
   }, [fetchWorkspaces]);
 
+  // Prefer showcasing a vivid 3D shader specimen first on the opening plate
+  const orderedPackages = useMemo(() => {
+    const copy = [...packages];
+    copy.sort((a, b) => {
+      const a3d = a.manifest.contributes.shaders.length > 0 ? 1 : 0;
+      const b3d = b.manifest.contributes.shaders.length > 0 ? 1 : 0;
+      return b3d - a3d;
+    });
+    return copy;
+  }, [packages]);
+
   const featuredPkg = useMemo(() => {
-    if (packages.length === 0) return null;
-    return packages[featuredIdx % packages.length] ?? packages[0];
-  }, [packages, featuredIdx]);
+    if (orderedPackages.length === 0) return null;
+    return orderedPackages[featuredIdx % orderedPackages.length] ?? orderedPackages[0];
+  }, [orderedPackages, featuredIdx]);
 
   const openMarketplaceLivePreview = async (pkg: OmniMarketplacePackageSummary) => {
     const res = await fetch(`./api/registry/packages/${encodeURIComponent(pkg.id)}`);
@@ -405,11 +497,33 @@ export function App() {
     if (data.ok && data.workspace) {
       await fetchWorkspaces();
       selectWorkspace(data.workspace);
-      setEditorFile(template === "theme-3d-shader" ? "shader" : "client");
+      setEditorFile(template.includes("theme") ? "shader" : "client");
       setMobileIdePane("editor");
-      showToast(`已创建工程 ${data.workspace.name}`);
+      setTemplateDrawerOpen(false);
+      showToast(`已从模板创建工程：${data.workspace.name}`);
     } else {
       showToast(`创建失败: ${data.error ?? "未知错误"}`);
+    }
+  };
+
+  const handleRestoreOfficialWorkspaces = async () => {
+    const res = await fetch("./api/workspaces/restore-defaults", { method: "POST" });
+    const data = (await res.json()) as {
+      ok: boolean;
+      restored?: number;
+      workspaces?: WorkspaceDto[];
+    };
+    if (data.ok) {
+      const next = data.workspaces ?? [];
+      setWorkspaces(next);
+      if (!activeWs && next[0]) selectWorkspace(next[0]);
+      showToast(
+        data.restored && data.restored > 0
+          ? `已恢复 ${data.restored} 个官方示例工程`
+          : "官方示例工程均已存在"
+      );
+    } else {
+      showToast("恢复官方示例工程失败");
     }
   };
 
@@ -483,7 +597,7 @@ export function App() {
       }
       if (data.compiled?.clientMjs) setCompiledMjs(data.compiled.clientMjs);
       setCompileErrors(data.compiled?.errors ?? (data.error ? [data.error] : []));
-      if (data.ok) showToast("已保存并完成 esbuild 编译");
+      if (data.ok) showToast("已保存并完成实时编译");
     } catch (err) {
       setCompileErrors([`manifest.json 语法错误: ${err instanceof Error ? err.message : String(err)}`]);
     }
@@ -504,7 +618,7 @@ export function App() {
     const data = (await res.json()) as { ok: boolean; error?: string };
     if (data.ok) {
       await fetchMarketplace();
-      showToast(`已发布 ${payload.manifest.name} (v${payload.manifest.version}) 到插件广场`);
+      showToast(`已发布 ${payload.manifest.name} (v${payload.manifest.version}) 到标本展馆`);
     } else {
       showToast(`发布失败: ${data.error ?? "校验未通过"}`);
     }
@@ -576,9 +690,11 @@ export function App() {
     }
   };
 
+  const activeToyShader = OFFICIAL_3D_SHADERS_CATALOG[toyShaderIdx % OFFICIAL_3D_SHADERS_CATALOG.length]!;
+
   return (
     <div className="studio-app">
-      {/* Top Swiss Architectural Navigation Rail */}
+      {/* Top Monochrome Monograph Rail */}
       <header className="studio-topbar">
         <div className="topbar-inner">
           <div className="brand-block">
@@ -586,11 +702,11 @@ export function App() {
               <span className="bm-cell" />
               <span className="bm-cell" />
               <span className="bm-cell" />
-              <span className="bm-cell accent" />
+              <span className="bm-dot" />
             </span>
             <div className="brand-copy">
               <span className="brand-title">CODEX OMNI STUDIO</span>
-              <span className="brand-sub">MICROKERNEL REGISTRY &amp; THEME LAB</span>
+              <span className="brand-sub">ARCHIVE · THEME LAB · MICROKERNEL IDE</span>
             </div>
           </div>
 
@@ -600,8 +716,8 @@ export function App() {
               onClick={() => setNav("marketplace")}
               className={`nav-tab ${nav === "marketplace" ? "active" : ""}`}
             >
-              <LayoutGrid size={15} aria-hidden="true" />
-              <span>插件广场</span>
+              <LayoutGrid size={14} aria-hidden="true" />
+              <span>标本展馆</span>
               <span className="nav-count">{packages.length}</span>
               <kbd className="keycap">1</kbd>
             </button>
@@ -610,7 +726,7 @@ export function App() {
               onClick={() => setNav("themes")}
               className={`nav-tab ${nav === "themes" ? "active" : ""}`}
             >
-              <Palette size={15} aria-hidden="true" />
+              <Palette size={14} aria-hidden="true" />
               <span>主题工坊</span>
               <kbd className="keycap">2</kbd>
             </button>
@@ -619,7 +735,7 @@ export function App() {
               onClick={() => setNav("studio")}
               className={`nav-tab ${nav === "studio" ? "active" : ""}`}
             >
-              <Code2 size={15} aria-hidden="true" />
+              <Code2 size={14} aria-hidden="true" />
               <span>全栈创作台</span>
               <kbd className="keycap">3</kbd>
             </button>
@@ -628,7 +744,7 @@ export function App() {
               onClick={() => setNav("spec")}
               className={`nav-tab ${nav === "spec" ? "active" : ""}`}
             >
-              <BookOpen size={15} aria-hidden="true" />
+              <BookOpen size={14} aria-hidden="true" />
               <span>内核规范</span>
               <kbd className="keycap">4</kbd>
             </button>
@@ -639,11 +755,11 @@ export function App() {
               type="button"
               onClick={() => setPolarity((p) => (p === "light" ? "dark" : "light"))}
               className="polarity-toggle"
-              aria-label={polarity === "light" ? "切换暗色画廊" : "切换亮色画廊"}
-              title="切换明暗主题 (快捷键 T)"
+              aria-label={polarity === "light" ? "切换暗房模式" : "切换纯白展馆"}
+              title="切换明暗极性 (快捷键 T)"
             >
-              {polarity === "light" ? <Moon size={16} /> : <Sun size={16} />}
-              <span className="polarity-label">{polarity === "light" ? "暗色" : "亮色"}</span>
+              {polarity === "light" ? <Moon size={15} /> : <Sun size={15} />}
+              <span className="polarity-label">{polarity === "light" ? "暗房" : "白馆"}</span>
               <kbd className="keycap">T</kbd>
             </button>
           </div>
@@ -652,39 +768,48 @@ export function App() {
 
       {toast ? (
         <div className="studio-toast" role="status" aria-live="polite">
+          <span className="live-signal-dot" aria-hidden="true" />
           <span>{toast}</span>
         </div>
       ) : null}
 
-      {/* TAB 1: SWISS GALLERY MARKETPLACE */}
+      {/* TAB 1: MONOCHROME EXHIBITION WALL MARKETPLACE */}
       {nav === "marketplace" ? (
         <main className="page-shell">
-          {/* Monumental Centered Masthead */}
-          <section className="masthead">
-            <div className="masthead-eyebrow">
-              <span>OMNIKERNEL SDK 0.3</span>
-              <span className="eyebrow-sep">/</span>
-              <span>SIGNED .OMNI-PKG ARCHIVE</span>
-              <span className="eyebrow-sep">/</span>
-              <span>HOT-SWAPPABLE HOST</span>
+          {/* Data-Led Architectural Broadsheet Header */}
+          <section className="exhibition-masthead">
+            <div className="masthead-ledger-top">
+              <span>EDITION 03 / OMNIKERNEL SPECIMEN ARCHIVE</span>
+              <span className="live-badge">
+                <span className="live-signal-dot" aria-hidden="true" />
+                <span>LIVE WEBGL ENGINE · {OFFICIAL_3D_SHADERS_CATALOG.length} SHADERS</span>
+              </span>
             </div>
-            <h1 className="masthead-title">微内核插件广场与主题标本库</h1>
-            <p className="masthead-lead">
-              所有侧边栏壳层、状态栏探针、右侧工作台视图与真 3D WebGL 视觉主题，均在浏览器沙箱内真机可交互验证，一键导出
-              <code>.omni-pkg</code> 热加载至任意 Codex Omni 实例。
-            </p>
 
-            {/* Primary Search CTA + Category Strip */}
-            <div className="masthead-controls">
+            <div className="masthead-headline-row">
+              <div className="masthead-figure" aria-hidden="true">
+                {String(packages.length).padStart(2, "0")}
+              </div>
+              <div className="masthead-copy-col">
+                <h1 className="masthead-title">微内核活体标本与 3D 主题展馆</h1>
+                <p className="masthead-lead">
+                  纯白画廊架构，色彩完全交由作品本身。所有 3D 光线步进着色器、侧边栏整块接管、状态栏全栈探针与工作台视图，均可点击原地真机沙箱试玩，一键导出
+                  <code>.omni-pkg</code> 热加载至任意 Codex Omni 实例。
+                </p>
+              </div>
+            </div>
+
+            {/* Integrated Ledger Filter Bar */}
+            <div className="ledger-filter-bar">
               <div className="search-shell">
-                <Search size={17} className="search-ico" aria-hidden="true" />
+                <Search size={16} className="search-ico" aria-hidden="true" />
                 <input
                   ref={searchInputRef}
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索 3D 着色器、Arc 侧栏、SQL 调试舱、GPU 状态栏..."
-                  aria-label="搜索插件与主题"
+                  placeholder="检索标本名称、3D 着色器、Arc 侧栏、SQL 调试舱..."
+                  aria-label="检索插件与主题标本"
                 />
                 {query ? (
                   <button
@@ -700,7 +825,7 @@ export function App() {
                 )}
               </div>
 
-              <div className="cat-scroll" role="tablist" aria-label="插件分类筛选">
+              <div className="cat-scroll" role="tablist" aria-label="标本分类">
                 {MARKET_CATEGORIES.map((c) => (
                   <button
                     key={c.id}
@@ -717,11 +842,11 @@ export function App() {
             </div>
           </section>
 
-          {/* Signature Centerpiece: Interactive Optical Crosshair Specimen Stage */}
+          {/* Opening Plate: 62/38 Edge-to-Edge Architectural Specimen Stage */}
           {featuredPkg ? (
-            <section className="featured-stage" aria-label="精选活体标本舞台">
+            <section className="opening-plate" aria-label="开幕主展品舞台">
               <div
-                className="stage-canvas-frame"
+                className="plate-visual-col"
                 onPointerMove={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
                   setStagePointer({
@@ -735,91 +860,95 @@ export function App() {
                   isDark={polarity === "dark"}
                   pointer={stagePointer}
                 />
-                {/* Optical Crosshair Reticle (pointer-fine desktop only) */}
-                <div className="crosshair-layer" aria-hidden="true">
-                  <div
-                    className="crosshair-v"
-                    style={{ left: `${(stagePointer.x * 100).toFixed(1)}%` }}
-                  />
-                  <div
-                    className="crosshair-h"
-                    style={{ top: `${((1 - stagePointer.y) * 100).toFixed(1)}%` }}
-                  />
-                  <span className="crosshair-coords">
-                    X:{stagePointer.x.toFixed(2)} · Y:{stagePointer.y.toFixed(2)}
+                <div className="plate-optical-hud" aria-hidden="true">
+                  <span>
+                    SPECIMEN {String((featuredIdx % orderedPackages.length) + 1).padStart(2, "0")} /{" "}
+                    {String(orderedPackages.length).padStart(2, "0")}
                   </span>
-                </div>
-
-                <div className="stage-hud-top">
-                  <span className="hud-pill">FEATURED SPECIMEN · v{featuredPkg.version}</span>
-                  <span className="hud-pill mono">{featuredPkg.id}</span>
-                </div>
-
-                <div className="stage-hud-bottom">
-                  <div className="stage-caption">
-                    <h2>{featuredPkg.name}</h2>
-                    <p>{featuredPkg.description}</p>
-                  </div>
-                  <div className="stage-cta-row">
-                    <button
-                      type="button"
-                      onClick={() => void openMarketplaceLivePreview(featuredPkg)}
-                      className="btn-stage-primary"
-                    >
-                      <Play size={15} />
-                      <span>启动真机沙箱预览</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNav("themes")}
-                      className="btn-stage-ghost"
-                    >
-                      <Palette size={15} />
-                      <span>进入可视化主题工坊</span>
-                    </button>
-                  </div>
+                  <span>
+                    X {stagePointer.x.toFixed(2)} · Y {stagePointer.y.toFixed(2)}
+                  </span>
                 </div>
               </div>
 
-              {/* Horizontal Specimen Switcher Strip */}
-              <div className="specimen-strip" role="list" aria-label="快速切换精选标本">
-                {packages.map((pkg, idx) => (
+              <div className="plate-ledger-col">
+                <div className="ledger-meta-top">
+                  <span className="specimen-index">CURATED PLATE · v{featuredPkg.version}</span>
+                  <code>{featuredPkg.id}</code>
+                </div>
+
+                <h2 className="plate-title">{featuredPkg.name}</h2>
+                <p className="plate-desc">{featuredPkg.description}</p>
+
+                <div className="plate-spec-table">
+                  <div className="spec-kv">
+                    <span>TYPE</span>
+                    <strong>{featuredPkg.kind.toUpperCase()}</strong>
+                  </div>
+                  <div className="spec-kv">
+                    <span>AUTHOR</span>
+                    <strong>{featuredPkg.author}</strong>
+                  </div>
+                  <div className="spec-kv">
+                    <span>VERIFY</span>
+                    <strong>SHA-256 SIGNED</strong>
+                  </div>
+                </div>
+
+                <div className="plate-cta-stack">
                   <button
-                    key={pkg.id}
                     type="button"
-                    onClick={() => setFeaturedIdx(idx)}
-                    className={`strip-cell ${featuredPkg.id === pkg.id ? "active" : ""}`}
+                    onClick={() => void openMarketplaceLivePreview(featuredPkg)}
+                    className="btn-obsidian full"
                   >
-                    <span className="strip-num">{String(idx + 1).padStart(2, "0")}</span>
-                    <span className="strip-text">
-                      <strong>{pkg.name}</strong>
-                      <span>
-                        {pkg.kind.toUpperCase()} · v{pkg.version}
-                      </span>
-                    </span>
-                    <ArrowUpRight size={15} className="strip-arrow" aria-hidden="true" />
+                    <Play size={15} />
+                    <span>原地启动真机沙箱预览</span>
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setNav("themes")}
+                    className="btn-hairline full"
+                  >
+                    <Palette size={15} />
+                    <span>打开可视化主题工坊</span>
+                  </button>
+                </div>
+
+                {/* Compact Index Switcher inside Ledger */}
+                <div className="plate-mini-index" aria-label="切换主展品">
+                  {orderedPackages.slice(0, 6).map((pkg, idx) => (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onClick={() => setFeaturedIdx(idx)}
+                      className={`mini-idx-row ${featuredPkg.id === pkg.id ? "active" : ""}`}
+                    >
+                      <span className="mini-idx-num">{String(idx + 1).padStart(2, "0")}</span>
+                      <span className="mini-idx-name">{pkg.name}</span>
+                      <ArrowUpRight size={13} className="mini-idx-arrow" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
               </div>
             </section>
           ) : null}
 
-          {/* Modular Specimen Grid */}
-          <section className="catalog-section" aria-label="扩展包目录">
+          {/* Exhibition Wall Catalog */}
+          <section className="catalog-section" aria-label="全部展品目录">
             <div className="section-rule-head">
               <div>
-                <span className="specimen-index">CATALOG INDEX</span>
-                <h2>全部已签名扩展与视觉主题</h2>
+                <span className="specimen-index">EXHIBITION WALL / ALL ARCHIVES</span>
+                <h2>全部已签名扩展与 3D 视觉主题</h2>
               </div>
-              <span className="catalog-counter">共 {packages.length} 项</span>
+              <span className="catalog-counter">{orderedPackages.length} SPECIMENS</span>
             </div>
 
-            {packages.length === 0 ? (
+            {orderedPackages.length === 0 ? (
               <div className="empty-well">
-                <p>当前筛选条件下没有匹配的扩展包。</p>
+                <p>当前检索条件下没有匹配的展品。</p>
                 <button
                   type="button"
-                  className="btn-outline-ink"
+                  className="btn-hairline"
                   onClick={() => {
                     setCategory("all");
                     setQuery("");
@@ -829,16 +958,17 @@ export function App() {
                 </button>
               </div>
             ) : (
-              <div className="modular-grid">
-                {packages.map((pkg, idx) => (
+              <div className="exhibition-wall-grid">
+                {orderedPackages.map((pkg, idx) => (
                   <article
                     key={pkg.id}
-                    className={`pkg-card ${idx % 4 === 0 || idx % 4 === 3 ? "is-lead" : ""}`}
+                    className={`pkg-card ${idx % 4 === 0 || idx % 4 === 3 ? "is-wide" : "is-narrow"}`}
                   >
                     <PackageSpecimenBanner pkg={pkg} index={idx} isDark={polarity === "dark"} />
 
                     <div className="pkg-body">
                       <div className="pkg-meta-row">
+                        <span className="pkg-num">{String(idx + 1).padStart(2, "0")}</span>
                         <code className="pkg-id">{pkg.id}</code>
                         <span className="pkg-ver">v{pkg.version}</span>
                       </div>
@@ -849,7 +979,7 @@ export function App() {
                       <div className="pkg-chips">
                         {pkg.overrides.map((ov) => (
                           <span key={ov} className="chip-override">
-                            <Layers size={12} aria-hidden="true" /> 接管 {ov}
+                            <Layers size={11} aria-hidden="true" /> 接管 {ov}
                           </span>
                         ))}
                         {pkg.permissions.map((perm) => (
@@ -862,43 +992,43 @@ export function App() {
                       <div className="pkg-footer">
                         <div className="pkg-stats">
                           <span>{pkg.author}</span>
-                          <span>·</span>
+                          <span>/</span>
                           <span>{pkg.downloads} 次下载</span>
-                          <span>·</span>
+                          <span>/</span>
                           <span>SHA256</span>
                         </div>
                         <div className="pkg-actions">
                           <button
                             type="button"
                             onClick={() => void openMarketplaceLivePreview(pkg)}
-                            className="btn-solid-primary sm"
+                            className="btn-obsidian sm"
                           >
-                            <Play size={14} />
+                            <Play size={13} />
                             <span>实时预览</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleForkFromMarketplace(pkg)}
-                            className="btn-outline-ink sm"
+                            className="btn-hairline sm"
                           >
-                            <GitFork size={14} />
+                            <GitFork size={13} />
                             <span>二开</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => void openVersionsModal(pkg)}
-                            className="btn-ghost-ink sm"
+                            className="btn-quiet sm"
                             aria-label={`查看 ${pkg.name} 版本历史`}
                           >
-                            <History size={14} />
+                            <History size={13} />
                             <span>版本</span>
                           </button>
                           <a
                             href={toRelativeUrl(pkg.downloadUrl)}
-                            className="btn-ghost-ink sm"
+                            className="btn-quiet sm"
                             aria-label={`下载 ${pkg.name}`}
                           >
-                            <Download size={14} />
+                            <Download size={13} />
                             <span>下载</span>
                           </a>
                         </div>
@@ -909,18 +1039,68 @@ export function App() {
               </div>
             )}
           </section>
+
+          {/* Playable Optical Shader Toy Footer (`second-toy-footer`) */}
+          <footer className="playable-colophon" aria-label="互动光场展台">
+            <div
+              className="toy-canvas-band"
+              onPointerMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setToyPointer({
+                  x: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
+                  y: Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / Math.max(1, rect.height)))
+                });
+              }}
+              onClick={() => setToyShaderIdx((i) => (i + 1) % OFFICIAL_3D_SHADERS_CATALOG.length)}
+            >
+              <SpecimenShaderCanvas
+                glslSource={activeToyShader.fragmentShader}
+                isDark={polarity === "dark"}
+                pointer={toyPointer}
+              />
+              <div className="toy-hud">
+                <div>
+                  <span className="toy-eyebrow">INTERACTIVE SHADER PLAYGROUND · CLICK TO CYCLE</span>
+                  <strong>
+                    {String(toyShaderIdx + 1).padStart(2, "0")} · {activeToyShader.name} (
+                    {activeToyShader.enName})
+                  </strong>
+                </div>
+                <div className="toy-dots" role="group" aria-label="切换互动着色器">
+                  {OFFICIAL_3D_SHADERS_CATALOG.map((sh, i) => (
+                    <button
+                      key={sh.id}
+                      type="button"
+                      className={`toy-dot-btn ${i === toyShaderIdx ? "active" : ""}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setToyShaderIdx(i);
+                      }}
+                      aria-label={`切换至 ${sh.name}`}
+                    >
+                      {String(i + 1).padStart(2, "0")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="colophon-meta">
+              <span>CODEX OMNI STUDIO · OMNIKERNEL SDK v0.3</span>
+              <span>快捷键：/ 检索 · 1-4 切馆 · T 切白馆/暗房 · ESC 关弹窗</span>
+            </div>
+          </footer>
         </main>
       ) : null}
 
-      {/* TAB 2: VISUAL THEME & APPEARANCE STUDIO (Migrated codex-omni Theme Center) */}
+      {/* TAB 2: VISUAL THEME & APPEARANCE STUDIO */}
       {nav === "themes" ? (
         <main className="page-shell">
           <section className="subpage-head">
             <span className="specimen-index">VISUAL THEME &amp; APPEARANCE LAB</span>
             <h1>可视化主题与外观工坊</h1>
             <p>
-              完整承接 Codex Omni 主题中心的配色、壳层布局（经典侧栏 / 顶栏 / Dock / 专注 / 指令分栏）、材质风格、自定义背景图与真 3D
-              WebGL 着色器，所见即所得并一键发布为标准 <code>.omni-pkg</code>。
+              完整承接 Codex Omni 主题中心的双极性配色、5 套壳层布局、顶栏 7 项组件开关、本地图片自动压缩上传与 8 套真 3D
+              WebGL 着色器，所见即所得并一键发布为 <code>.omni-pkg</code>。
             </p>
           </section>
           <ThemeStudioPanel
@@ -930,10 +1110,9 @@ export function App() {
         </main>
       ) : null}
 
-      {/* TAB 3: FULL-STACK PLUGIN IDE + LIVE KERNEL SIMULATOR */}
+      {/* TAB 3: FULL-STACK PLUGIN IDE + PERMANENT TEMPLATE GALLERY */}
       {nav === "studio" ? (
         <main className="ide-shell">
-          {/* Mobile / Tablet Pane Switcher */}
           <div className="mobile-ide-bar" role="tablist" aria-label="创作台视图切换">
             <button
               type="button"
@@ -968,9 +1147,21 @@ export function App() {
           </div>
 
           <div className="ide-grid">
-            {/* Pane 1: Workspaces & Snippets */}
+            {/* Pane 1: Workspaces, Permanent Templates & Smart Snippets */}
             <aside className={`ide-pane ide-sidebar ${mobileIdePane === "workspaces" ? "mobile-show" : ""}`}>
-              <div className="ide-sec-head">本地创作工程 ({workspaces.length})</div>
+              <div className="ide-sec-row">
+                <span className="ide-sec-head">本地工程 ({workspaces.length})</span>
+                <button
+                  type="button"
+                  onClick={() => void handleRestoreOfficialWorkspaces()}
+                  className="ide-mini-link"
+                  title="恢复已删除的官方示例工程"
+                >
+                  <RotateCcw size={12} />
+                  <span>恢复官方</span>
+                </button>
+              </div>
+
               <div className="template-creator">
                 <select
                   value={newTemplateKind}
@@ -980,51 +1171,66 @@ export function App() {
                 >
                   {WORKSPACE_TEMPLATES.map((tpl) => (
                     <option key={tpl.id} value={tpl.id}>
-                      {tpl.label}
+                      [{tpl.tag}] {tpl.label}
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  onClick={() => void handleCreateFromTemplate(newTemplateKind)}
-                  className="btn-solid-primary full"
-                >
-                  <Plus size={15} />
-                  <span>新建模板工程</span>
-                </button>
+                <div className="template-btn-pair">
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateFromTemplate(newTemplateKind)}
+                    className="btn-obsidian sm"
+                  >
+                    <Plus size={14} />
+                    <span>新建模板工程</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTemplateDrawerOpen(true)}
+                    className="btn-hairline sm"
+                  >
+                    <span>全部模板 (8)</span>
+                  </button>
+                </div>
               </div>
 
               <div className="ws-list">
-                {workspaces.map((ws) => (
-                  <div
-                    key={ws.id}
-                    className={`ws-item-row ${ws.id === activeWs?.id ? "active" : ""}`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        selectWorkspace(ws);
-                        setMobileIdePane("editor");
-                      }}
-                      className="ws-item-main"
-                    >
-                      <div className="ws-name">{ws.name}</div>
-                      <div className="ws-id">{ws.id}</div>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`删除工程 ${ws.name}`}
-                      onClick={() => void handleDeleteWorkspace(ws)}
-                      className="ws-del-btn"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                {workspaces.length === 0 ? (
+                  <div className="ws-empty-note">
+                    暂无本地工程，可随时从上方 8 套内置模板新建或一键恢复官方示例。
                   </div>
-                ))}
+                ) : (
+                  workspaces.map((ws) => (
+                    <div
+                      key={ws.id}
+                      className={`ws-item-row ${ws.id === activeWs?.id ? "active" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          selectWorkspace(ws);
+                          setMobileIdePane("editor");
+                        }}
+                        className="ws-item-main"
+                      >
+                        <div className="ws-name">{ws.name}</div>
+                        <div className="ws-id">{ws.id}</div>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`删除工程 ${ws.name}`}
+                        onClick={() => void handleDeleteWorkspace(ws)}
+                        className="ws-del-btn"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
 
               <div className="ide-sec-head" style={{ marginTop: 18 }}>
-                一键注入微内核代码片段
+                智能注入代码片段（自动插入 activate 内部）
               </div>
               <div className="snippet-list">
                 {Object.entries(REGION_SNIPPETS).map(([key, snip]) => (
@@ -1034,11 +1240,16 @@ export function App() {
                     disabled={!activeWs}
                     onClick={() => {
                       if (!activeWs) return;
-                      const nextTsx = `${activeWs.clientTsx}\n\n// --- ${snip.label} ---\n${snip.code}\n`;
+                      const nextTsx = injectSnippetIntoActivate(
+                        activeWs.clientTsx,
+                        snip.label,
+                        snip.code
+                      );
                       setActiveWs({ ...activeWs, clientTsx: nextTsx });
                       setEditorFile("client");
                       setMobileIdePane("editor");
-                      showToast(`已插入 ${key} 代码模板`);
+                      void compileDraft(nextTsx, activeWs.serverTs);
+                      showToast(`已安全注入 ${key} 至 activate(ctx) 并实时编译`);
                     }}
                     className="snippet-btn"
                   >
@@ -1049,7 +1260,7 @@ export function App() {
               </div>
             </aside>
 
-            {/* Pane 2: Code Editor + Dev-Link */}
+            {/* Pane 2: Code Editor or Instant Template Picker if Empty */}
             <section className={`ide-pane ide-editor ${mobileIdePane === "editor" ? "mobile-show" : ""}`}>
               {activeWs ? (
                 <>
@@ -1081,7 +1292,7 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => void handleSaveAndCompile()}
-                        className="btn-outline-ink sm"
+                        className="btn-hairline sm"
                       >
                         <Terminal size={14} />
                         <span>保存编译</span>
@@ -1089,10 +1300,10 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => void handlePublishToMarketplace()}
-                        className="btn-solid-primary sm"
+                        className="btn-obsidian sm"
                       >
                         <Rocket size={14} />
-                        <span>发布广场</span>
+                        <span>发布展馆</span>
                       </button>
                     </div>
                   </div>
@@ -1138,7 +1349,7 @@ export function App() {
 
                   <div className="devlink-bar">
                     <span className="devlink-label">
-                      <Send size={14} aria-hidden="true" /> 真机热推
+                      <Send size={13} aria-hidden="true" /> 真机热推
                     </span>
                     <input
                       type="url"
@@ -1157,15 +1368,41 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => void handleHotPushToHost()}
-                      className="btn-solid-primary sm"
+                      className="btn-obsidian sm"
                     >
                       热推到真机
                     </button>
                   </div>
                 </>
               ) : (
-                <div className="empty-well">
-                  <p>请先在左侧选择或新建一个插件工程。</p>
+                <div className="ide-starter-stage">
+                  <div className="ide-starter-head">
+                    <span className="specimen-index">QUICK START TEMPLATES</span>
+                    <h2>选择任意官方模板，1 秒起航创作</h2>
+                    <p>即使清空了全部本地工程，内置 8 套全栈模板也永久可用，亦可一键恢复全部官方示例。</p>
+                    <button
+                      type="button"
+                      onClick={() => void handleRestoreOfficialWorkspaces()}
+                      className="btn-obsidian sm"
+                    >
+                      <RotateCcw size={14} />
+                      <span>一键恢复全部官方示例工程</span>
+                    </button>
+                  </div>
+                  <div className="tpl-card-grid">
+                    {WORKSPACE_TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => void handleCreateFromTemplate(tpl.id)}
+                        className="tpl-launch-card"
+                      >
+                        <span className="specimen-index">{tpl.tag}</span>
+                        <strong>{tpl.label}</strong>
+                        <span>{tpl.desc}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </section>
@@ -1180,10 +1417,14 @@ export function App() {
                   shaderGlsl={activeWs.shaderGlsl}
                   initialDark={polarity === "dark"}
                   onSelectRegionForXRay={(regionId) => {
-                    showToast(`已选中槽位 ${regionId}，可在工程栏一键插入代码`);
+                    showToast(`已选中槽位 ${regionId}，可在左侧一键注入代码`);
                   }}
                 />
-              ) : null}
+              ) : (
+                <div className="empty-well">
+                  <p>新建或恢复任意模板工程后，右侧将立即启动真机微内核沙箱预览。</p>
+                </div>
+              )}
             </section>
           </div>
         </main>
@@ -1193,7 +1434,7 @@ export function App() {
       {nav === "spec" ? (
         <main className="page-shell">
           <section className="subpage-head">
-            <span className="specimen-index">ARCHITECTURE REFERENCE · SDK V0.3</span>
+            <span className="specimen-index">ARCHITECTURE MONOGRAPH · SDK V0.3</span>
             <h1>OmniKernel 全栈微内核接入规范</h1>
             <p>
               宿主仅保留稳定内核与扩展槽位，所有主题、壳层布局、侧边栏形态、状态栏探针与服务端 RPC 均以标准{" "}
@@ -1235,8 +1476,8 @@ export function App() {
               <span className="specimen-index">03 / THEME MIGRATION</span>
               <h2>主题中心完整解耦迁移</h2>
               <p>
-                原本内置在 Codex Omni 中的双极性配色、壳层布局、材质风格、自定义背景图与真 3D WebGL
-                着色器均已通过「主题工坊」独立化创作；宿主端只保留轻量引擎与一键应用，后续新增主题无需重新构建宿主。
+                原本内置在 Codex Omni 中的双极性配色、壳层布局、材质风格、顶栏组件、本地背景图上传与 8 套真 3D WebGL
+                着色器均已通过「主题工坊」独立化创作；宿主端只保留轻量引擎与一键应用。
               </p>
             </article>
 
@@ -1255,7 +1496,49 @@ export function App() {
         </main>
       ) : null}
 
-      {/* Live Sandbox Preview Modal (opens right in front of the user, zero scrolling!) */}
+      {/* Starter Template Library Modal (Always Accessible) */}
+      {templateDrawerOpen ? (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="内置全栈创作模板库"
+          onClick={() => setTemplateDrawerOpen(false)}
+        >
+          <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-head">
+              <div>
+                <span className="specimen-index">PERMANENT STARTER TEMPLATES · 8 BLUEPRINTS</span>
+                <h3>选择模板一键新建全栈工程</h3>
+              </div>
+              <button
+                type="button"
+                className="btn-icon-close"
+                aria-label="关闭模板库"
+                onClick={() => setTemplateDrawerOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="tpl-card-grid">
+              {WORKSPACE_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => void handleCreateFromTemplate(tpl.id)}
+                  className="tpl-launch-card"
+                >
+                  <span className="specimen-index">{tpl.tag}</span>
+                  <strong>{tpl.label}</strong>
+                  <span>{tpl.desc}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Live Sandbox Preview Modal (Centered Right Over Current Scroll) */}
       {previewPkg ? (
         <div
           className="modal-backdrop sandbox-modal-backdrop"
@@ -1267,7 +1550,9 @@ export function App() {
           <div className="sandbox-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head">
               <div className="drawer-title-group">
-                <span className="specimen-index accent">LIVE SANDBOX ACTIVE</span>
+                <span className="specimen-index">
+                  <span className="live-signal-dot" aria-hidden="true" /> LIVE SANDBOX ACTIVE
+                </span>
                 <h3>{previewPkg.pkg.name}</h3>
                 <span className="drawer-meta">
                   <code>{previewPkg.pkg.id}</code> · v{previewPkg.pkg.version}
@@ -1277,12 +1562,12 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => void handleForkFromMarketplace(previewPkg.pkg)}
-                  className="btn-outline-ink sm"
+                  className="btn-hairline sm"
                 >
                   <GitFork size={14} />
                   <span>二开</span>
                 </button>
-                <a href={toRelativeUrl(previewPkg.pkg.downloadUrl)} className="btn-solid-primary sm">
+                <a href={toRelativeUrl(previewPkg.pkg.downloadUrl)} className="btn-obsidian sm">
                   <Download size={14} />
                   <span>下载 .omni-pkg</span>
                 </a>
@@ -1353,7 +1638,7 @@ export function App() {
                         {new Date(ver.createdAt).toLocaleString()}
                       </div>
                     </div>
-                    <a href={toRelativeUrl(ver.downloadUrl)} className="btn-outline-ink sm">
+                    <a href={toRelativeUrl(ver.downloadUrl)} className="btn-hairline sm">
                       <Download size={14} />
                       <span>下载</span>
                     </a>
@@ -1365,22 +1650,22 @@ export function App() {
         </div>
       ) : null}
 
-      {/* Mobile Bottom Navigation Dock (< 768px, >= 44px touch targets, safe-area aware) */}
+      {/* Mobile Bottom Navigation Dock */}
       <nav className="mobile-bottom-dock" aria-label="移动端底部导航">
         <button
           type="button"
           onClick={() => setNav("marketplace")}
           className={`dock-btn ${nav === "marketplace" ? "active" : ""}`}
         >
-          <LayoutGrid size={19} aria-hidden="true" />
-          <span>广场</span>
+          <LayoutGrid size={18} aria-hidden="true" />
+          <span>展馆</span>
         </button>
         <button
           type="button"
           onClick={() => setNav("themes")}
           className={`dock-btn ${nav === "themes" ? "active" : ""}`}
         >
-          <Palette size={19} aria-hidden="true" />
+          <Palette size={18} aria-hidden="true" />
           <span>主题工坊</span>
         </button>
         <button
@@ -1388,7 +1673,7 @@ export function App() {
           onClick={() => setNav("studio")}
           className={`dock-btn ${nav === "studio" ? "active" : ""}`}
         >
-          <Code2 size={19} aria-hidden="true" />
+          <Code2 size={18} aria-hidden="true" />
           <span>创作台</span>
         </button>
         <button
@@ -1396,7 +1681,7 @@ export function App() {
           onClick={() => setNav("spec")}
           className={`dock-btn ${nav === "spec" ? "active" : ""}`}
         >
-          <BookOpen size={19} aria-hidden="true" />
+          <BookOpen size={18} aria-hidden="true" />
           <span>规范</span>
         </button>
       </nav>

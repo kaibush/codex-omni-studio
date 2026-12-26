@@ -509,7 +509,7 @@ export function LiveKernelSimulator({
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
 
   const themePreview = customTheme?.preview;
-  const accentColor = themePreview?.accent ?? (isDark ? "#4c7dff" : "#1747e5");
+  const accentColor = themePreview?.accent ?? (isDark ? "#f2f2f0" : "#111111");
   const sidebarOwner = sidebarDesc?.activeOwnerPluginId ?? "@omni-builtin/sidebar";
 
   const xrayWrap = (regionId: string, owner: string | null, children: React.ReactNode) => (

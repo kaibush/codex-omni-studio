@@ -17,7 +17,11 @@ const WORKSPACE_TEMPLATE_MAP: Record<string, string> = {
   "sidebar-override": "official.arc-spaces-sidebar",
   "statusbar-fullstack": "official.pro-gpu-statusbar",
   "workbench-tab": "official.sql-api-workbench",
-  "theme-3d-shader": "official.glacier-cyber-3d-suite"
+  "theme-3d-shader": "official.glacier-cyber-3d-suite",
+  "hellfire-3d-theme": "official.hellfire-rider-3d",
+  "megacity-3d-theme": "official.cyber-megacity-3d",
+  "alpine-3d-theme": "official.alpine-cathedral-3d",
+  "kyoto-minimal-theme": "official.kyoto-editorial-suite"
 };
 
 export interface StudioServerOptions {
@@ -269,6 +273,27 @@ export async function createStudioServer(
     const deleted = store.deleteWorkspace(id);
     if (!deleted) return reply.code(404).send({ error: "Workspace not found" });
     return { ok: true, id };
+  });
+
+  app.post("/api/workspaces/restore-defaults", async (req, reply) => {
+    if (!requireWriteAuth(req, reply)) return;
+    let restored = 0;
+    const existingIds = new Set(store.listWorkspaces().map((w) => w.id));
+    for (const seed of OFFICIAL_SEED_PLUGINS) {
+      if (existingIds.has(seed.manifest.id)) continue;
+      store.saveWorkspace({
+        id: seed.manifest.id,
+        name: seed.manifest.name,
+        manifest: seed.manifest,
+        clientTsx: seed.clientTsx,
+        serverTs: seed.serverTs ?? "",
+        shaderGlsl:
+          seed.shaderGlsl ?? seed.manifest.contributes.shaders[0]?.fragmentShader ?? "",
+        styleCss: seed.styleCss ?? ""
+      });
+      restored += 1;
+    }
+    return { ok: true, restored, workspaces: store.listWorkspaces() };
   });
 
   app.post("/api/workspaces/fork", async (req, reply) => {
