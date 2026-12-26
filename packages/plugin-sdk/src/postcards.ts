@@ -43,7 +43,7 @@ export const POSTCARDS: OmniBuiltinThemePreset[] = editions.map(({ key, ...editi
   headerPreset: "strip",
   preview: { ...studio.preview, canvas: "#ffffff", sidebar: "#ffffff" },
   layoutConfig: {
-    canvasBgMedia: `asset://illustrations/${key}-mist.svg`,
+    canvasBgMedia: `asset://illustrations/${key}-vista.svg`,
     canvasBgMediaKind: "image",
     canvasBgMediaFit: "cover",
     canvasBgMediaOpacity: "vivid",
@@ -72,7 +72,7 @@ export function postcardTokens(id: string) {
   };
 }
 
-// Delist known legacy packs only. Preserve versioned downloads and local projects.
+// Known legacy official packages to remove from the registry. Keep IDE workspaces.
 export const RETIRED_PRESETS = new Set([
   "monolith-lens",
   "atelier-noir",
@@ -101,3 +101,9 @@ export const STUDIO_PRESETS = [
     (theme) => !RETIRED_PRESETS.has(theme.id) || theme.id === "kyoto-editorial",
   ),
 ];
+
+// Preserve references in saved drafts after retiring the old illustration files.
+export function studioArtwork(file: string): string {
+  return editions.some(({ key }) => file === 'illustrations/' + key + '.svg' || file === 'illustrations/' + key + '-mist.svg')
+    ? file.replace(/(-mist)?\.svg$/, '-vista.svg') : file;
+}

@@ -47,7 +47,7 @@ def rain():
                (rgb('789dae','294459'), .06, .24, .36, .63),
                (rgb('f5d9ba','916b5e'), .78, .36, .29, .37),
                (rgb('659497','183237'), .86, .95, .38, .33),
-               (rgb('f5f9fc','1b2435'), .51, .5, .27, .5))
+               (rgb('e1eff6','244259'), .51, .5, .27, .5))
     # Out-of-focus light behind a sheet of glass.
     for _ in range(18):
         x, y = rng.uniform(.62, 1.06), rng.uniform(.08, .73)
@@ -57,7 +57,7 @@ def rain():
     # Refracted sky, lower caustic and a narrow specular rim for each droplet.
     for _ in range(394):
         x, y = rng.uniform(size=2)
-        if rng.random() < .94 * np.exp(-((x-.5)/.225)**4):
+        if rng.random() < .70 * np.exp(-((x-.5)/.175)**4):
             continue
         r = min(28, 2 + rng.exponential(7))
         left, top = int(x*W), int(y*H)
@@ -88,14 +88,14 @@ def wind():
         img = paint(img, rgb('437f70','133c35'), bell((t-.08)/.115)*.67)
         img = paint(img, rgb('faffdf','a1c795'), bell(t/.038)*.64 + lines*.12)
         img = paint(img, rgb('e3f4b0','668c72'), bell((t+.02)/.006)*.36)
-    return paint(img, rgb('f5f9ee','1b2a2a'), .65*light(.53,.42,.28,.5))
+    return paint(img, rgb('e0f0dc','264a44'), .65*light(.53,.42,.28,.5))
 
 
 def tide():
     img = wash(rgb('c2e3e3','234956'),
                (rgb('6eaec5','214362'), .18, .84, .51, .57),
                (rgb('f5dbbb','896050'), .86, .18, .41, .34),
-               (rgb('f8fbf9','1d2f3a'), .49, .31, .44, .45))
+               (rgb('d2f2ef','244759'), .49, .31, .44, .45))
     # A shallow wave viewed at grazing incidence, with soft reflected bands.
     w = noise(9, 30)*.012 + noise(23, 82)*.004 + noise(63, 180)*.0015
     for i in range(4):
@@ -109,7 +109,7 @@ def wild():
     img = wash(rgb('eadbda','463449'),
                (rgb('c0c9de','313a5c'), .19, .07, .42, .42),
                (rgb('ffefc9','cc7659'), .74, .51, .43, .22),
-               (rgb('fff7ec','2b243a'), .44, .41, .36, .45))
+               (rgb('ffe4cc','423353'), .44, .41, .36, .45))
     for i in range(5):
         crest = .55 + i*.084 + (.065+i*.017)*np.sin(X*(4+i*.51)+i*1.75)
         t = Y-crest
@@ -124,7 +124,7 @@ def mountains(ice=False):
         img = wash(rgb('91b9dc','193053'),
                    (rgb('acede4','33787f'), .3, .05, .37, .53),
                    (rgb('ffe6da','8a7495'), .81, .4, .34, .34),
-                   (rgb('f6fbff','375476'), .48, .44, .57, .29))
+                   (rgb('dceeff','375476'), .48, .44, .57, .29))
         for i in range(3):
             d = Y-.23-.041*i+.25*np.sin(X*3.7+i*.32-.5)
             img = paint(img, rgb('f2fffe','66bdb4'), .3*bell(d/.052))
@@ -150,7 +150,7 @@ def mountains(ice=False):
             shade = np.clip(.5+.55*np.tanh(facet),0,1)
             grain = np.interp(X+Y*.17, X[0], shade).astype('f')
             tint = paint(rgb('5787b5','243957'),rgb('f8fcff','7e95b7'),.24*shade + .34*grain+.32*np.sin(20*X+i)+.25)
-            mist = rgb('e1f1fb','3e5f81')
+            mist = rgb('bddcef','3e5f81')
         else:
             tint = rgb('375966','0f2034')
             mist = rgb('f1f3ee','6d7d8d')
@@ -199,8 +199,16 @@ for name in sys.argv[1:] or scenes:
     for dark in (False, True):
         rng = np.random.default_rng(87)
         pixels = scenes[name]()
-        veil = light(.50,.43,.31,.53)
-        pixels = paint(pixels, rgb('ffffff','151821'), veil*.31 + .07)
+        # Keep details within the middle third between both desktop panels.
+        # The host composites at 68% over the canvas in vivid mode.
+        luminance = pixels.mean(axis=2, keepdims=True)
+        pixels += (pixels-luminance)*.23
+        if dark:
+            pixels *= 1.16
+        else:
+            pixels = 255 - (255-pixels)*1.22
+        veil = light(.50,.43,.23,.41)
+        pixels = paint(pixels, rgb('ffffff','151821'), veil*.14)
         pixels += rng.normal(0, .84, (H,W,1)).astype('f')
         output = BytesIO()
         Image.fromarray(pixels.clip(0,255).astype('uint8')).save(output, 'WEBP', quality=89)
@@ -231,5 +239,5 @@ for name in sys.argv[1:] or scenes:
 {drops}
 </svg>
 '''
-    (ART / (name+'-mist.svg')).write_text(svg)
+    (ART / (name+'-vista.svg')).write_text(svg)
     print(name, len(svg), flush=True)

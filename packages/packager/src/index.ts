@@ -10,7 +10,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { BAKED_SCENES, hashShader, illustrationFile } from "@codex-omni/plugin-sdk/studio";
+import { BAKED_SCENES, hashShader, illustrationFile, studioArtwork } from "@codex-omni/plugin-sdk/studio";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
@@ -78,7 +78,7 @@ export function buildOmniPackage(input: {
   for (const theme of check.manifest.contributes.themes) {
     const name = illustrationFile(theme.layoutConfig?.canvasBgMedia);
     if (name && !files[name]) {
-      const url = new URL(`../artwork/${name}`, import.meta.url);
+      const url = new URL(`../artwork/${studioArtwork(name)}`, import.meta.url);
       files[name] = { encoding: "utf8", content: readFileSync(url, "utf8") };
     }
   }

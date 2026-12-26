@@ -50,6 +50,7 @@ export interface StudioSettingsRecord {
 }
 
 export interface StudioMarketplacePackageDto extends OmniMarketplacePackageSummary {
+  publishedAt: string;
   ownerUserId: string | null;
   ownerUsername: string | null;
   isOfficial: boolean;
@@ -174,6 +175,11 @@ export class StudioDatabaseStore {
 
     this.ensureColumn("marketplace_packages", "owner_user_id", "TEXT");
     this.ensureColumn("studio_workspaces", "owner_user_id", "TEXT");
+    this.ensureColumn("marketplace_packages", "published_at", "TEXT");
+    // Recover first publication before removing obsolete version records.
+    this.db.exec(`UPDATE marketplace_packages SET published_at = COALESCE(
+      (SELECT MIN(created_at) FROM marketplace_versions WHERE package_id = marketplace_packages.id),
+      updated_at) WHERE published_at IS NULL`);
   }
 
   private ensureColumn(table: string, column: string, definition: string): void {
@@ -239,7 +245,11 @@ export class StudioDatabaseStore {
     }
 
     // Declarative themes do not need their own IDE workspaces.
-    for (const themePkg of OFFICIAL_THEME_CATALOG_PACKAGES) {
+    // Seed older presets first on a fresh registry so new arrivals appear first.
+    const hasWallpaper = (seed: typeof OFFICIAL_THEME_CATALOG_PACKAGES[number]) =>
+      Boolean(seed.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia);
+    for (const themePkg of OFFICIAL_THEME_CATALOG_PACKAGES.toSorted((a, b) =>
+      Number(hasWallpaper(a)) - Number(hasWallpaper(b)))) {
       const existingVersion = this.db
         .prepare("SELECT 1 FROM marketplace_versions WHERE package_id = ? AND version = ?")
         .get(themePkg.manifest.id, themePkg.manifest.version);
@@ -252,6 +262,27 @@ export class StudioDatabaseStore {
           files
         });
         this.publishArchive(archiveBuffer, null);
+      }
+    }
+    this.pruneLegacyThemes();
+  }
+
+  private pruneLegacyThemes() {
+    // Limit the migration to known official themes. Never touch user packages or IDE drafts.
+    const retired = new Set([...RETIRED_PRESETS].map(id => 'official.theme.' + id));
+    const seeds = [...OFFICIAL_SEED_PLUGINS, ...OFFICIAL_THEME_CATALOG_PACKAGES];
+    const live = new Map(seeds.filter(s => s.manifest.kind === "theme").map(s => [s.manifest.id, s.manifest.version]));
+    const rows = this.db.prepare(`SELECT id, latest_version FROM marketplace_packages
+      WHERE owner_user_id IS NULL AND kind = 'theme'`).all() as {id: string; latest_version: string}[];
+    for (const {id, latest_version} of rows) {
+      if (retired.has(id)) {
+        this.deletePackage(id);
+      } else if (live.get(id) === latest_version && this.readPackageArchive(id)) {
+        for (const {version} of this.listPackageVersions(id)) {
+          if (version === latest_version || !/^[a-zA-Z0-9.+-]+$/.test(version)) continue;
+          rmSync(path.join(this.registryBlobDir, id, version + ".omni-pkg"), {force: true});
+          this.db.prepare("DELETE FROM marketplace_versions WHERE package_id = ? AND version = ?").run(id, version);
+        }
       }
     }
   }
@@ -273,8 +304,8 @@ export class StudioDatabaseStore {
       .prepare(
         `INSERT INTO marketplace_packages (
           id, name, en_name, latest_version, kind, category, author, description,
-          tags_json, permissions_json, overrides_json, manifest_json, sha256, downloads, owner_user_id, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT downloads FROM marketplace_packages WHERE id = ?), 0), ?, ?)
+          tags_json, permissions_json, overrides_json, manifest_json, sha256, downloads, owner_user_id, published_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT downloads FROM marketplace_packages WHERE id = ?), 0), ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           name = excluded.name,
           en_name = excluded.en_name,
@@ -307,6 +338,7 @@ export class StudioDatabaseStore {
         sha256,
         manifest.id,
         ownerUserId,
+        now,
         now
       );
 
@@ -330,7 +362,7 @@ export class StudioDatabaseStore {
         `SELECT p.*, u.username AS owner_username
          FROM marketplace_packages p
          LEFT JOIN studio_users u ON u.id = p.owner_user_id
-         ORDER BY p.downloads DESC, p.updated_at DESC`
+         ORDER BY p.published_at DESC, p.rowid DESC`
       )
       .all() as Array<Record<string, unknown>>;
 
@@ -772,6 +804,7 @@ export class StudioDatabaseStore {
       downloadUrl: `/api/registry/packages/${encodeURIComponent(id)}/${encodeURIComponent(version)}/download`,
       sha256: String(row.sha256),
       downloads: Number(row.downloads ?? 0),
+      publishedAt: String(row.published_at),
       updatedAt: String(row.updated_at),
       ownerUserId,
       ownerUsername: row.owner_username ? String(row.owner_username) : null,

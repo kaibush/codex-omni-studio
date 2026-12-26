@@ -5577,7 +5577,7 @@
 .sim-host-frame.sim-illustrated:not(.sim-pure-3d) { background: var(--sim-bg); }
 .sim-host-frame.sim-illustrated:not(.sim-pure-3d) > .sim-shader-canvas { opacity: .68; }
 .sim-host-frame.sim-illustrated .sim-timeline {
-  background: color-mix(in srgb, var(--sim-bg) 68%, transparent);
+  background: transparent;
 }
 .sim-host-frame.sim-illustrated :is(.sim-msg-ai, .sim-exec-rail) {
   background: transparent;

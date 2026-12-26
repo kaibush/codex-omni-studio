@@ -2,7 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { unpackOmniPackage } from "@omni-studio/packager";
+import { buildOmniPackage, unpackOmniPackage } from "@omni-studio/packager";
+import { StudioDatabaseStore } from "./store.js";
+import { OFFICIAL_THEME_CATALOG_PACKAGES } from "./seeds.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createStudioServer } from "./index.js";
 
@@ -32,6 +34,34 @@ async function bootstrapAdmin(app: Awaited<ReturnType<typeof createStudioServer>
 }
 
 describe("codex-omni-studio standalone server, RBAC & security hardening", () => {
+  it("preserves publication order, downloads and drafts when retiring official themes", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "studio-upgrade-"));
+    tempDirs.push(dir);
+    const store = new StudioDatabaseStore(dir);
+    const rain = OFFICIAL_THEME_CATALOG_PACKAGES.find(s => s.manifest.id === "official.theme.rain-pond")!;
+    const publish = (id: string, version: string) => store.publishArchive(buildOmniPackage({
+      manifest: { ...rain.manifest, id, version }, files: {}
+    }).archiveBuffer);
+    try {
+      const first = publish(rain.manifest.id, "1.0.0");
+      store.readPackageArchive(first.id, undefined, true);
+      publish("official.theme.crt-amber", "1.0.0");
+      publish("custom.test", "1.0.0");
+      publish("custom.test", "2.0.0");
+      await store.ensureSeeded();
+      const workspaces = store.listWorkspaces();
+      await store.ensureSeeded();
+      expect(store.listWorkspaces()).toEqual(workspaces);
+      expect(store.getMarketplacePackage(first.id)).toMatchObject({ publishedAt: first.publishedAt, downloads: 1 });
+      expect(store.readPackageArchive(first.id, "1.0.0")).toBeNull();
+      expect(store.listPackageVersions(first.id)).toHaveLength(1);
+      expect(store.getMarketplacePackage("official.theme.crt-amber")).toBeNull();
+      expect(store.listPackageVersions("custom.test")).toHaveLength(2);
+      expect(store.listMarketplacePackages().at(-1)?.id).toBe(first.id);
+    } finally {
+      store.close();
+    }
+  });
   it("allows public marketplace browsing while requiring login for all dev/write APIs", async () => {
     const tmp = mkdtempSync(path.join(tmpdir(), "omni-studio-test-"));
     tempDirs.push(tmp);

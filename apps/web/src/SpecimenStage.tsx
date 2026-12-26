@@ -1,3 +1,4 @@
+import { studioArtwork } from "@codex-omni/plugin-sdk/studio";
 import {
   FRAG_3D_ABYSSAL_TRENCH,
   FRAG_3D_ALPINE_CATHEDRAL,
@@ -527,6 +528,6 @@ export function Illustration({ file, dark, live, className = "" }: {
   }, [live, reduced]);
   const animate = live && visible && !reduced;
   const variant = dark ? (animate ? "night-live" : "night") : (animate ? "live" : "day");
-  return <img ref={ref} src={`./${file}#${variant}`} className={`specimen-gl-canvas ${className}`}
+  return <img ref={ref} src={`./${studioArtwork(file)}#${variant}`} className={`specimen-gl-canvas ${className}`}
     width={1200} height={760} decoding="async" loading="lazy" alt="" />;
 }
