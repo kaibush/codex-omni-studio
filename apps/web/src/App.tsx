@@ -1434,7 +1434,7 @@ export function App() {
             <div className="market-hero-copy">
               <h1 className="masthead-title">插件与视觉主题市场</h1>
               <p className="masthead-lead">
-                探索插画主题、实时场景与工作台插件，支持在线体验和导出 <code>.omni-pkg</code>。
+                探索自然光影主题、实时场景与工作台插件，支持在线体验和导出 <code>.omni-pkg</code>。
               </p>
             </div>
 

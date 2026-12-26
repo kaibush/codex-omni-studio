@@ -529,7 +529,7 @@ export function LiveKernelSimulator({
   const ComposerComp = composerDesc?.component ?? null;
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
 
-  const accentColor = themePreview?.accent ?? (isDark ? "#4aa3f5" : "#1f76cc");
+  const accentColor = effectiveTheme?.tokens?.[isDark ? "dark" : "light"]?.["--live-accent"] ?? themePreview?.accent ?? (isDark ? "#4aa3f5" : "#1f76cc");
   const accentInk = pickContrastInk(accentColor);
   const sidebarOwner = sidebarDesc?.activeOwnerPluginId ?? "@omni-builtin/sidebar";
 
@@ -564,7 +564,7 @@ export function LiveKernelSimulator({
       ? {
           "--sim-accent": accentColor,
           "--sim-accent-ink": accentInk,
-          "--sim-accent-soft": themePreview.accentSoft ?? (isDark ? "rgba(255,255,255,0.12)" : "rgba(24,24,27,0.08)"),
+          "--sim-accent-soft": (useNativeTokens ? themePreview.accentSoft : undefined) ?? (isDark ? "rgba(255,255,255,0.12)" : "rgba(24,24,27,0.08)"),
           ...(useNativeTokens
             ? {
                 "--sim-bg": themePreview.canvas,
@@ -990,7 +990,7 @@ export function LiveKernelSimulator({
                         {pluginEnabled && hasShaders ? (
                           <span className="sim-shader-tag">
                             <Sparkles size={11} aria-hidden="true" />
-                            <span>{art ? "插画" : "GLSL 3D"}</span>
+                            <span>{art ? "壁纸" : "GLSL 3D"}</span>
                           </span>
                         ) : null}
                         {viewport === "desktop" ? (

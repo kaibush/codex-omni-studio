@@ -761,7 +761,7 @@ const catalog: SeedPluginTemplate[] = STUDIO_PRESETS.filter(
     id: theme.id === "plugin-glacier-3d" ? "official.glacier-cyber-3d-suite" : `official.theme.${theme.id}`,
     name: POSTCARDS.includes(theme) ? theme.name : `${theme.name} · 官方主题包`,
     enName: theme.enName,
-    version: theme.id === "plugin-glacier-3d" ? "3.0.0" : "1.0.0",
+    version: theme.id === "plugin-glacier-3d" ? "3.1.0" : POSTCARDS.includes(theme) ? "1.1.0" : "1.0.0",
     kind: "theme",
     author: "Omni Core Team",
     description: `${theme.description}（${theme.layoutHint}）`,
