@@ -1,3 +1,4 @@
+import { PreviewComposer, PreviewConversation, WorkbenchPreview } from "./WorkbenchPreview";
 import {
   OmniPluginManifestSchema,
   type OmniPluginManifest
@@ -18,7 +19,7 @@ import {
   Monitor,
   Moon,
   Palette,
-  PanelTop,
+  PanelTop, PanelRight,
   Pause,
   Play,
   Rocket,
@@ -32,7 +33,7 @@ import {
   Upload,
   X
 } from "lucide-react";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { defaultLiveAnimation, Illustration, SpecimenShaderCanvas } from "./SpecimenStage";
 
 type StudioSubTab = "themes36" | "layout" | "header" | "backdrop26";
@@ -94,7 +95,7 @@ export interface FullAppearanceConfig {
   // 3. 侧栏样式与密度
   sidebarSurface: "theme-auto" | "solid" | "contrast-dark" | "glass" | "minimal";
   sidebarDensity: "compact" | "comfortable" | "spacious";
-  // 4. 顶栏样式 & 自定义顶栏
+  // 4. 顶栏样式 & 顶栏
   headerSurface: "theme-auto" | "flat" | "floating-glass" | "minimal" | "bordered";
   headerPreset: "theme-auto" | "strip" | "adaptive" | "minimal" | "telemetry";
   mobileViewMode: "auto" | "strip" | "dropdown";
@@ -397,6 +398,8 @@ function SegGroup<T extends string>({
 }
 
 interface ThemeStudioPanelProps {
+  initialThemeId: string;
+  initialPolarity: "light" | "dark";
   onPublishTheme: (payload: {
     manifest: OmniPluginManifest;
     clientTsx: string;
@@ -412,8 +415,10 @@ interface ThemeStudioPanelProps {
   }) => Promise<void>;
 }
 
-export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPanelProps) {
-  const defaultTheme = STUDIO_PRESETS[0]!;
+export function ThemeStudioPanel({ initialThemeId, initialPolarity, onPublishTheme, onOpenInIde }: ThemeStudioPanelProps) {
+  const defaultTheme = STUDIO_PRESETS.find(t=>t.id===initialThemeId) ?? STUDIO_PRESETS[0]!;
+  const [workbenchOpen, toggleWorkbench] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
   const [subTab, setSubTab] = useState<StudioSubTab>("themes36");
   const [themeCat, setThemeCat] = useState<string>("all");
   const [themeQuery, setThemeQuery] = useState("");
@@ -422,11 +427,23 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
   const [wallpaperDraft, setWallpaperDraft] = useState("");
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [cfg, setCfg] = useState<FullAppearanceConfig>(() => configFromBuiltinTheme(defaultTheme));
-  const [previewPolarity, setPreviewPolarity] = useState<"light" | "dark">("light");
+  const [previewPolarity, setPreviewPolarity] = useState<"light" | "dark">(initialPolarity);
   const [previewViewport, setPreviewViewport] = useState<"desktop" | "mobile">("desktop");
   const [previewLive, setPreviewLive] = useState<boolean>(() => defaultLiveAnimation());
   const [publishing, setPublishing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // The panel stays mounted while switching between a featured theme and the editor.
+  // Follow the newly selected package without resetting unrelated preview controls.
+  useEffect(() => {
+    const nextTheme = STUDIO_PRESETS.find((theme) => theme.id === initialThemeId);
+    if (!nextTheme || nextTheme.id === cfg.baseThemeId) return;
+    setCfg(configFromBuiltinTheme(nextTheme));
+  }, [initialThemeId]);
+
+  useEffect(() => {
+    setPreviewPolarity(initialPolarity);
+  }, [initialPolarity]);
 
   const baseTheme = useMemo(
     () => STUDIO_PRESETS.find((t) => t.id === cfg.baseThemeId) ?? defaultTheme,
@@ -553,7 +570,8 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
   };
 
   return (
-    <section className="theme-studio-grid" aria-label="全功能主题、布局与 25 动效工坊">
+    <section className={showPreview ? 'theme-studio-grid show-preview' : 'theme-studio-grid'} aria-label="主题工坊">
+      <div className="workshop-heading"><h1>主题工坊</h1><button className="btn-hairline sm" onClick={()=>setShowPreview(!showPreview)}>{showPreview?'返回编辑':'预览与发布'}</button></div>
       {/* Left: Full 4-Module Studio Controls */}
       <div className="ts-controls-col">
         {/* macOS Rounded Segmented Sub-Tabs */}
@@ -566,7 +584,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             className={`ts-subtab ${subTab === "themes36" ? "active" : ""}`}
           >
             <Palette size={15} />
-            <span>主题风格 ({STUDIO_PRESETS.length})</span>
+            <span>主题</span>
           </button>
           <button
             type="button"
@@ -576,7 +594,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             className={`ts-subtab ${subTab === "layout" ? "active" : ""}`}
           >
             <Layout size={15} />
-            <span>布局与工作台</span>
+            <span>布局</span>
           </button>
           <button
             type="button"
@@ -596,7 +614,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             className={`ts-subtab ${subTab === "backdrop26" ? "active" : ""}`}
           >
             <Sparkles size={15} />
-            <span>壁纸与 25 动效</span>
+            <span>背景</span>
           </button>
         </div>
 
@@ -698,7 +716,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             <div className="ts-panel-block">
               <div className="ts-block-head">
                 <span className="glass-eyebrow">IDENTITY &amp; COLOR TOKENS</span>
-                <h3>包信息与双极性色彩微调</h3>
+                <h3>包信息与明暗配色</h3>
               </div>
               <div className="ts-form-grid">
                 <label className="ts-field">
@@ -1262,8 +1280,8 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             <div className="ts-panel-block">
               <div className="ts-block-head-row">
                 <div>
-                  <span className="glass-eyebrow">25 AMBIENT SHADERS &amp; SCENES · FULL CATALOG</span>
-                  <h3>主对话背景动画设计模块（共 25 套）</h3>
+                  <span className="glass-eyebrow">AMBIENT SCENES</span>
+                  <h3>背景动效（{ALL_26_AMBIENT_SCENES.length}）</h3>
                 </div>
                 <div className="ts-head-actions">
                   <button
@@ -1392,6 +1410,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
               </span>
             </div>
             <div className="ts-preview-toggles">
+              <button className={workbenchOpen?'icon-pill-btn active':'icon-pill-btn'} aria-label="切换实时工作台" aria-pressed={workbenchOpen} onClick={()=>toggleWorkbench(!workbenchOpen)}><PanelRight size={14}/></button>
               {activeShaderSrc || art ? (
                 <button
                   type="button"
@@ -1442,6 +1461,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
           <div
             className={`ts-stage-viewport ${previewViewport === "mobile" ? "is-mobile" : ""}`}
             style={{
+              ...({ '--sim-surface':activeSurface, '--sim-ink':activeInk,'--sim-bg':activeBg, '--sim-muted':activeInk, '--sim-border':'#8883','--sim-surface-2':'#8882','--sim-accent':cfg.accent,'--sim-accent-ink':'white','--wallpaper-alpha':OPACITY_MAP[cfg.canvasBgMediaOpacity], '--wallpaper-blur':BLUR_MAP[cfg.canvasBgMediaBlur]+'px','--wallpaper-fit':cfg.canvasBgMediaFit } as React.CSSProperties),
               backgroundColor: activeBg,
               color: activeInk,
               borderRadius: `${Math.min(20, cfg.radiusPx + 4)}px`
@@ -1503,7 +1523,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             {/* Mock Codex Omni Live Shell */}
             <div className={`ts-mock-shell layout-${effectiveLayoutMode}`}>
               {effectiveLayoutMode !== "zen-focus" &&
-              effectiveLayoutMode !== "topbar" &&
+              effectiveLayoutMode !== "topbar" && effectiveLayoutMode !== "dock" &&
               previewViewport === "desktop" ? (
                 <aside
                   className="ts-mock-sidebar"
@@ -1542,7 +1562,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                   }}
                 >
                   <span className="ts-mock-crumb">
-                    {baseTheme.name} · {cfg.execRailStyle}
+                    {baseTheme.name} · 对话
                   </span>
                   <div className="ts-mock-header-pills">
                     {cfg.headerWidgets["host-metrics"] ? (
@@ -1558,54 +1578,10 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                   </div>
                 </header>
 
-                <div className="ts-mock-chat">
-                  <div
-                    className="ts-mock-user-bubble"
-                    style={{
-                      background: activeSurface,
-                      borderRadius: `${cfg.radiusPx}px`
-                    }}
-                  >
-                    已同步配色、动效与布局参数
-                  </div>
-                  <div className="ts-mock-ai-block" style={{ borderRadius: `${cfg.radiusPx}px` }}>
-                    <div className="ts-mock-rail" style={{ borderLeftColor: cfg.accent }}>
-                      <span>
-                        思考卡片：{cfg.execRailStyle} · 动效：{activeSceneMeta?.name ?? "无"}
-                      </span>
-                    </div>
-                    <p>
-                      壳层 <strong>{effectiveLayoutMode}</strong> · 首页{" "}
-                      <strong>{cfg.homeStyle}</strong> · 顶栏{" "}
-                      <strong>{cfg.headerPreset}</strong>。打包为 <code>.omni-pkg</code> 导入
-                      Codex Omni 即可一键全站生效。
-                    </p>
-                  </div>
-                </div>
-
-                <div
-                  className="ts-mock-composer"
-                  style={{
-                    background:
-                      cfg.composerBg !== "theme-auto" && cfg.composerBg !== "studio-default"
-                        ? cfg.composerBg
-                        : glassSurface,
-                    borderRadius:
-                      cfg.composerStyle === "sharp" ? "4px" : `${cfg.radiusPx}px`
-                  }}
-                >
-                  <span style={{ opacity: 0.65 }}>在 codex-omni 中输入指令...</span>
-                  <span
-                    className="ts-mock-send"
-                    style={{
-                      background: cfg.accent,
-                      borderRadius: `${Math.max(6, cfg.radiusPx - 4)}px`
-                    }}
-                  >
-                    发送
-                  </span>
-                </div>
+                <div className="ts-mock-chat"><PreviewConversation title="调整工作台布局" /></div>
+                <div className="ts-composer" style={{'--sim-surface': cfg.composerBg.startsWith('#')?cfg.composerBg:activeSurface,'--composer-radius':cfg.composerStyle==='sharp'?'4px':cfg.radiusPx+'px'} as React.CSSProperties}><PreviewComposer/></div>
               </div>
+              {workbenchOpen && <aside className="ts-workbench" style={{'--sim-surface':cfg.workbenchBg.startsWith('#')?cfg.workbenchBg:activeSurface} as React.CSSProperties}><WorkbenchPreview title="调整工作台布局" onClose={()=>toggleWorkbench(false)}/></aside>}
             </div>
           </div>
 
@@ -1626,7 +1602,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
               className="btn-macos-primary"
             >
               <Rocket size={16} />
-              <span>{publishing ? "正在打包发布..." : "一键打包并发布 .omni-pkg"}</span>
+              <span>{publishing ? "正在打包发布..." : "发布到市场"}</span>
             </button>
             <button
               type="button"
@@ -1642,7 +1618,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
               className="btn-glass-soft"
             >
               <Code2 size={16} />
-              <span>转为代码在创作台精修</span>
+              <span>在创作台编辑</span>
             </button>
           </div>
         </div>

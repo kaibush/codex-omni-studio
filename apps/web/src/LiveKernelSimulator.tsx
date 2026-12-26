@@ -1,3 +1,4 @@
+import { PreviewComposer, PreviewConversation, WorkbenchPreview } from "./WorkbenchPreview";
 /**
  * 1:1 `OmniKernel` Host Simulator (`LiveKernelSimulator`).
  *
@@ -29,7 +30,7 @@ import {
   Command,
   Cpu,
   Crosshair,
-  FileCode2,
+
   Folder,
   FolderKanban,
   GitBranch,
@@ -45,9 +46,9 @@ import {
   Smartphone,
   Sparkles,
   Sun,
-  Terminal,
+
   X,
-  Zap
+
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { loadCompiledClientPluginModule } from "./runtime-loader";
@@ -175,14 +176,11 @@ export function LiveKernelSimulator({
   onSelectRegionForXRay
 }: SimulatorProps) {
   const declarativeTheme = manifest.contributes.themes?.[0] ?? null;
-  const nativeThemeDark =
-    declarativeTheme?.preview?.isDarkBias ?? isColorDark(declarativeTheme?.preview?.canvas) ?? initialDark;
-
   const hostFrameRef = useRef<HTMLDivElement | null>(null);
-  const isDarkRef = useRef(declarativeTheme ? Boolean(nativeThemeDark) : initialDark);
+  const isDarkRef = useRef(initialDark);
   const [pluginEnabled, setPluginEnabled] = useState(true);
   const [isDark, setIsDark] = useState<boolean>(() =>
-    declarativeTheme ? Boolean(nativeThemeDark) : initialDark
+    initialDark
   );
   const [simSurface, setSimSurface] = useState<"workbench" | "home">("workbench");
   const [liveAnim, setLiveAnim] = useState<boolean>(() => defaultLiveAnimation());
@@ -196,7 +194,6 @@ export function LiveKernelSimulator({
   );
   const [mobileSimPane, setMobileSimPane] = useState<"chat" | "sidebar" | "workbench">("chat");
   const [xray, setXray] = useState(false);
-  const [activeWorkbenchTab, setActiveWorkbenchTab] = useState("terminal");
   const [activeProjectId, setActiveProjectId] = useState("proj-omni");
   const [activeSessionId, setActiveSessionId] = useState("sess-1");
   const [customTheme, setCustomTheme] = useState<OmniThemeContribution | null>(null);
@@ -361,7 +358,7 @@ export function LiveKernelSimulator({
             activate(ctx) {
               ctx.ui.mountBuiltinRegion("shell.sidebar", () => (
                 <aside className="sim-builtin-sidebar">
-                  <div className="sim-sec-title">工程与对话 · BUILTIN</div>
+                  <div className="sim-sec-title">Omni　STUDIO</div>
                   {projects.map((proj) => (
                     <div key={proj.id} className="sim-proj-group">
                       <button
@@ -401,15 +398,7 @@ export function LiveKernelSimulator({
           defineOmniPlugin({
             activate(ctx) {
               ctx.ui.mountBuiltinRegion("shell.composer", () => (
-                <div className="sim-builtin-composer">
-                  <span className="sim-composer-placeholder">
-                    向 Codex 发送指令，支持 /斜杠命令 与 @文件引用...
-                  </span>
-                  <span className="sim-send-btn">
-                    <Send size={12} aria-hidden="true" />
-                    <span>发送</span>
-                  </span>
-                </div>
+                <PreviewComposer />
               ));
             }
           })
@@ -475,17 +464,6 @@ export function LiveKernelSimulator({
       void nextKernel.dispose();
     };
   }, [manifest, compiledClientMjs, pluginEnabled, projects]);
-
-  // Auto-select plugin custom workbench tab when plugin contributes one
-  useEffect(() => {
-    if (!kernel) return;
-    const views = kernel.regions.getSlotItems<OmniWorkbenchViewSpec>("views:workbench.right");
-    if (views[0]) {
-      setActiveWorkbenchTab(views[0].id);
-    } else if (activeWorkbenchTab !== "terminal" && activeWorkbenchTab !== "files") {
-      setActiveWorkbenchTab("terminal");
-    }
-  }, [kernel, tick]);
 
   // Inject plugin styleCss cleanly scoped to the simulator host frame
   useEffect(() => {
@@ -659,7 +637,7 @@ export function LiveKernelSimulator({
 
           <button
             type="button"
-            onClick={() => setPluginEnabled((v) => !v)}
+            onClick={() => { setPureScene(false); setPluginEnabled((v) => !v); }}
             className={pluginEnabled ? "active" : ""}
           >
             {pluginEnabled ? <Pause size={13} /> : <Play size={13} />}
@@ -710,7 +688,7 @@ export function LiveKernelSimulator({
           ) : null}
           <button type="button" onClick={() => setIsDark((v) => !v)}>
             {isDark ? <Moon size={13} /> : <Sun size={13} />}
-            <span className="sim-lbl-full">{isDark ? "深色极性" : "浅色极性"}</span>
+            <span className="sim-lbl-full">{isDark ? "深色模式" : "浅色模式"}</span>
             <span className="sim-lbl-short">{isDark ? "深色" : "浅色"}</span>
           </button>
           <button
@@ -1005,32 +983,13 @@ export function LiveKernelSimulator({
                             <span>工作台</span>
                           </button>
                         ) : null}
-                        <span className="sim-meta-ver">OmniKernel v0.3</span>
+                        <span className="sim-meta-ver">对话</span>
                       </div>
                     </header>
 
                     <div className="sim-timeline">
                       <div className="sim-timeline-content">
-                        <div className="sim-msg-user">
-                          验证当前插件对微内核区域的接管、包装与状态栏实时扩展效果
-                        </div>
-                        <div className="sim-exec-rail" style={{ borderLeftColor: accentColor }}>
-                          <Zap size={12} aria-hidden="true" style={{ color: accentColor }} />
-                          <span>
-                            Execution Rail · 已激活：{pluginEnabled ? manifest.id : "仅内置模块"}
-                            {sidebarOwner !== "@omni-builtin/sidebar"
-                              ? ` · 侧边栏已由 ${sidebarOwner} 接管`
-                              : ""}
-                            {(composerDesc?.activeWrapperPluginIds.length ?? 0) > 0
-                              ? ` · 输入框已挂载包装器`
-                              : ""}
-                          </span>
-                        </div>
-                        <div className="sim-msg-ai">
-                          当前运行在真实 <code>OmniKernel</code> 微内核容器中。点击上方{" "}
-                          <strong>「插件已挂载」</strong> 可实时对比原生与插件态差异，或切换右上角{" "}
-                          <strong>工作台 / 抽屉</strong> 验证真实布局拓扑。
-                        </div>
+                        <PreviewConversation title={activeSession?.title ?? manifest.name} />
                       </div>
 
                       {/* Authentic FloatingOsDock session capsule (bottom-left) inside dock layout */}
@@ -1121,78 +1080,14 @@ export function LiveKernelSimulator({
                     {xrayWrap(
                       "shell.workbench",
                       customViews[0]?.pluginId ?? "@omni-builtin/workbench",
-                      <div className="sim-workbench-inner">
-                        <div className="sim-wb-tabs">
-                          <button
-                            type="button"
-                            onClick={() => setActiveWorkbenchTab("terminal")}
-                            className={activeWorkbenchTab === "terminal" ? "active" : ""}
-                          >
-                            <Terminal size={12} aria-hidden="true" />
-                            <span>终端</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveWorkbenchTab("files")}
-                            className={activeWorkbenchTab === "files" ? "active" : ""}
-                          >
-                            <FileCode2 size={12} aria-hidden="true" />
-                            <span>文件</span>
-                          </button>
-                          {customViews.map((v) => (
-                            <button
-                              key={v.id}
-                              type="button"
-                              onClick={() => setActiveWorkbenchTab(v.id)}
-                              className={`plugin-tab ${activeWorkbenchTab === v.id ? "active" : ""}`}
-                            >
-                              {v.item.title}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="sim-wb-body">
-                          {(() => {
-                            const matched = customViews.find((v) => v.id === activeWorkbenchTab);
-                            if (matched) {
-                              const ViewComp = matched.item.component;
-                              return (
-                                <ViewComp projectId={activeProjectId} sessionId={activeSessionId} />
-                              );
-                            }
-                            if (activeWorkbenchTab === "files") {
-                              return (
-                                <div className="sim-file-tree">
-                                  <div className="sim-file-row">
-                                    <Folder size={13} /> packages/plugin-sdk/src
-                                  </div>
-                                  <div className="sim-file-row indent">
-                                    <FileCode2 size={13} /> kernel.ts
-                                  </div>
-                                  <div className="sim-file-row indent">
-                                    <FileCode2 size={13} /> regions.ts
-                                  </div>
-                                  <div className="sim-file-row indent">
-                                    <FileCode2 size={13} /> hooks.ts
-                                  </div>
-                                </div>
-                              );
-                            }
-                            return (
-                              <div className="sim-term-output">
-                                <div>$ omni-pkg check .</div>
-                                <div className="ok">
-                                  ✓ Valid Schema v3 ({manifest.id}@{manifest.version})
-                                </div>
-                                <div>
-                                  {customViews.length > 0
-                                    ? `→ 已自动展开扩展视图：${customViews[0]?.item.title}`
-                                    : "$ Ready."}
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      </div>
+                      <WorkbenchPreview key={customViews.map(v=>v.id).join(",")}
+                        title={activeSession?.title ?? manifest.name}
+                        onClose={() => viewport === "mobile" ? setMobileSimPane("chat") : setWorkbenchOverride(false)}
+                        extensions={customViews.map(v => {
+                          const View = v.item.component;
+                          return { id: "plugin:" + v.pluginId + ":" + v.id, label: v.item.title,
+                            view: <View projectId={activeProjectId} sessionId={activeSessionId} /> };
+                        })} />
                     )}
                   </div>
                 ) : null}

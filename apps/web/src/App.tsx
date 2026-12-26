@@ -1,9 +1,10 @@
+import { catalog, type Order } from './catalog';
 import {
   type OmniMarketplacePackageSummary,
   type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
 import {
-  POSTCARDS, illustrationFile, STUDIO_PRESETS, OFFICIAL_3D_SHADERS_CATALOG
+  illustrationFile, STUDIO_PRESETS, OFFICIAL_3D_SHADERS_CATALOG
 } from "@codex-omni/plugin-sdk/studio";
 import {
   AlertTriangle,
@@ -13,7 +14,7 @@ import {
   Cpu,
   Download,
   GitFork,
-  History,
+  History, Home, ChevronRight,
   Layers,
   LayoutGrid,
   Lock,
@@ -48,7 +49,7 @@ import { LiveKernelSimulator } from "./LiveKernelSimulator";
 import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, Illustration, SpecimenShaderCanvas } from "./SpecimenStage";
 import { ThemeStudioPanel } from "./ThemeStudioPanel";
 
-type MainNavTab = "marketplace" | "themes" | "studio" | "spec";
+type MainNavTab = "home" | "marketplace" | "themes" | "studio" | "spec";
 type MobileIdePane = "workspaces" | "editor" | "preview";
 type Polarity = "light" | "dark";
 
@@ -59,6 +60,7 @@ interface SecurityWarningDto {
 }
 
 interface MarketplacePackageDto extends OmniMarketplacePackageSummary {
+  publishedAt?: string;
   ownerUserId?: string | null;
   ownerUsername?: string | null;
   isOfficial?: boolean;
@@ -615,7 +617,24 @@ function PackageArtPreview({
 
 export function App() {
   const [polarity, setPolarity] = useState<Polarity>(readInitialPolarity);
-  const [nav, setNav] = useState<MainNavTab>("marketplace");
+  const readPage = (): MainNavTab => {
+    const hash = location.hash.slice(1);
+    return hash === 'marketplace' || hash === 'studio' || hash === 'themes' || hash === 'spec' ? hash : 'home';
+  };
+  const [nav, changePage] = useState<MainNavTab>(readPage);
+  const setNav = (page: MainNavTab) => { location.hash = page; changePage(page); };
+  useEffect(() => {
+    const sync = () => changePage(readPage());
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  const [order,setOrder] = useState<Order>('published');
+  const [catalogState, setCatalogState] = useState<'loading'|'ready'|'error'>('loading');
+  const [themeId, setThemeId] = useState('');
+  const [workspaceFilter, setWorkspaceFilter] = useState('');
+  const [ideLayout, setIdeLayout] = useState('split');
+  const compileRevision = useRef(0);
+  const draftRef = useRef<WorkspaceDto | null>(null);
   const [mobileIdePane, setMobileIdePane] = useState<MobileIdePane>("editor");
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
@@ -660,6 +679,7 @@ export function App() {
   // Studio IDE states
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>([]);
   const [activeWs, setActiveWs] = useState<WorkspaceDto | null>(null);
+  draftRef.current = activeWs;
   const [editorFile, setEditorFile] = useState<"client" | "server" | "shader" | "style" | "manifest">("client");
   const [newTemplateKind, setNewTemplateKind] = useState("sidebar-override");
   const [manifestDraft, setManifestDraft] = useState("");
@@ -840,16 +860,18 @@ export function App() {
   );
 
   const fetchMarketplace = useCallback(async () => {
-    const params = new URLSearchParams();
-    if (category !== "all") params.set("category", category);
-    if (query.trim()) params.set("q", query.trim());
-    const res = await fetch(`./api/registry/packages?${params.toString()}`);
-    const data = (await res.json()) as { packages: MarketplacePackageDto[] };
-    setPackages(data.packages ?? []);
-  }, [category, query]);
+    setCatalogState('loading');
+    try {
+      const res = await fetch('./api/registry/packages');
+      if (!res.ok) throw Error();
+      setPackages((await res.json()).packages);
+      setCatalogState('ready');
+    } catch { setCatalogState('error'); }
+  }, []);
 
   const compileDraft = useCallback(async (clientTsx: string, serverTs: string) => {
     if (!canDevelop) return;
+    const revision = ++compileRevision.current;
     const res = await fetch("./api/compile", {
       method: "POST",
       credentials: "include",
@@ -866,6 +888,7 @@ export function App() {
       errors?: string[];
       securityWarnings?: SecurityWarningDto[];
     };
+    if (revision !== compileRevision.current) return;
     if (data.ok) {
       setCompiledMjs(data.clientMjs ?? "");
       setCompileErrors([]);
@@ -877,6 +900,8 @@ export function App() {
 
   const selectWorkspace = useCallback(
     (ws: WorkspaceDto) => {
+      setCompiledMjs("");
+      setCompileErrors([]);
       setActiveWs(ws);
       setManifestDraft(JSON.stringify(ws.manifest, null, 2));
       setSecurityWarnings([]);
@@ -899,10 +924,10 @@ export function App() {
     }
     const data = (await res.json()) as { workspaces: WorkspaceDto[] };
     setWorkspaces(data.workspaces ?? []);
-    if (!activeWs && data.workspaces?.[0]) {
+    if (!draftRef.current && data.workspaces?.[0]) {
       selectWorkspace(data.workspaces[0]);
     }
-  }, [currentUser, activeWs, selectWorkspace]);
+  }, [currentUser, selectWorkspace]);
 
   useEffect(() => {
     void fetchAuthStatus();
@@ -916,25 +941,16 @@ export function App() {
     void fetchWorkspaces();
   }, [fetchWorkspaces]);
 
-  const orderedPackages = useMemo(() => {
-    const copy = [...packages];
-    const rank = (pkg: MarketplacePackageDto) => {
-      const index = POSTCARDS.findIndex(t => t.id === pkg.manifest.contributes.themes[0]?.id);
-      return index < 0 ? POSTCARDS.length : index;
-    };
-    copy.sort((a, b) => {
-      if (rank(a) !== rank(b)) return rank(a) - rank(b);
-      const a3d = a.manifest.contributes.shaders.length > 0 ? 1 : 0;
-      const b3d = b.manifest.contributes.shaders.length > 0 ? 1 : 0;
-      return b3d - a3d;
-    });
-    return copy;
-  }, [packages]);
-
-  const featuredPkg = useMemo(() => {
-    if (orderedPackages.length === 0) return null;
-    return orderedPackages[featuredIdx % orderedPackages.length] ?? orderedPackages[0];
-  }, [orderedPackages, featuredIdx]);
+  const orderedPackages = useMemo(() => catalog(packages, category, query, order), [packages, category, query, order]);
+  const newcomers = useMemo(() => catalog(packages,'all','','published'), [packages]);
+  const collection = newcomers.filter(pkg => illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia));
+  const featuredPkg = collection[featuredIdx] ?? collection[0];
+  const openMarket = () => { setQuery(''); setCategory('all'); setOrder('published'); setNav('marketplace'); };
+  const openWorkshop = (pkg: MarketplacePackageDto) => {
+    setThemeId(pkg.manifest.contributes.themes[0]?.id ?? '');
+    setDetailPkg(null);
+    setNav('themes');
+  };
 
   const openMarketplaceLivePreview = async (pkg: MarketplacePackageDto) => {
     setDetailPkg(null);
@@ -1126,7 +1142,10 @@ export function App() {
         securityWarnings?: SecurityWarningDto[];
         error?: string;
       };
+      if (data.workspace) setWorkspaces(list=>list.map(ws=>ws.id===data.workspace!.id?data.workspace!:ws));
+      if (draftRef.current !== activeWs) return false;
       if (data.workspace) {
+        ++compileRevision.current;
         setActiveWs(data.workspace);
         setManifestDraft(JSON.stringify(data.workspace.manifest, null, 2));
       }
@@ -1321,6 +1340,60 @@ export function App() {
     }
   };
 
+  const renderCard = (pkg: MarketplacePackageDto) => {
+                  const has3d =
+                    (pkg.kind === "theme" || pkg.category === "theme-shader") &&
+                    pkg.manifest.contributes.shaders.length > 0;
+                  const isDarkPreview = has3d || pkg.category === "statusbar-widget" || pkg.kind === "fullstack";
+                  const publishedAt = Date.parse(pkg.publishedAt ?? pkg.updatedAt);
+                  const isNewListing = Number.isFinite(publishedAt) && Date.now() - publishedAt < 30 * 24 * 60 * 60 * 1000;
+
+                  return (
+                    <article key={pkg.id} className="market-card">
+                      <button
+                        type="button"
+                        className={`card-media ${isDarkPreview ? "is-dark" : ""}`}
+                        onClick={() => setDetailPkg(pkg)}
+                        aria-label={`查看 ${pkg.name} 详情`}
+                      >
+                        <PackageArtPreview pkg={pkg} isDark={polarity === "dark"} />
+                        {isNewListing && <span className="card-new-badge">新上架</span>}
+                        <span className="card-hover-pill" aria-hidden="true">
+                          详情 <ArrowUpRight size={11} />
+                        </span>
+                      </button>
+
+                      <div className="card-body">
+                        <button
+                          type="button"
+                          className="card-title-btn"
+                          onClick={() => setDetailPkg(pkg)}
+                        >
+                          {pkg.name}
+                        </button>
+                        <p className="card-desc">{pkg.description.split("（")[0]}</p>
+                      </div>
+
+                      <div className="card-footer">
+                        <div className="card-meta-left">
+                          <span title={pkg.publishedAt ?? pkg.updatedAt}>{nav==='marketplace' && order==='downloads'? pkg.downloads+' 次下载' : nav==='marketplace' && order==='updated'?pkg.updatedAt.slice(0,10)+' 更新':(pkg.publishedAt ?? pkg.updatedAt).slice(0,10)+' 上架'}</span>
+                          <span>·</span>
+                          <span>v{pkg.version}</span>
+                        </div>
+                        <a href={toRelativeUrl(pkg.downloadUrl)} aria-label={'下载 '+pkg.name} className="card-download"><Download size={15}/></a>
+                        <button
+                          type="button"
+                          onClick={() => void openMarketplaceLivePreview(pkg)}
+                          className="btn-quiet sm"
+                        >
+                          <Play size={12} />
+                          <span>预览</span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                };
+
   const activeToyShader = OFFICIAL_3D_SHADERS_CATALOG[toyShaderIdx % OFFICIAL_3D_SHADERS_CATALOG.length]!;
 
   return (
@@ -1328,7 +1401,7 @@ export function App() {
       {/* Full-Width Flat Sticky Pure-White Topbar */}
       <header className="studio-topbar">
         <div className="topbar-inner">
-          <button type="button" className="brand-block" onClick={() => setNav("marketplace")}>
+          <button type="button" className="brand-block" onClick={() => setNav("home")}>
             <span className="brand-mark" aria-hidden="true">
               <span className="bm-cell" />
               <span className="bm-cell" />
@@ -1339,6 +1412,7 @@ export function App() {
           </button>
 
           <nav className="desktop-nav" aria-label="主导航">
+            <button onClick={() => setNav('home')} className={nav === 'home' ? 'nav-tab active':'nav-tab'}>首页</button>
             <button
               type="button"
               onClick={() => setNav("marketplace")}
@@ -1414,7 +1488,7 @@ export function App() {
               onClick={() => setNav("themes")}
               className="btn-obsidian sm topbar-cta"
             >
-              <span>定制主题</span>
+              <Plus size={14}/> <span>创建主题</span>
             </button>
           </div>
         </div>
@@ -1427,18 +1501,32 @@ export function App() {
         </div>
       ) : null}
 
-      {/* TAB 1: PURE-WHITE CURATED MARKETPLACE */}
+      {nav==='home' && <main className="page-shell discovery">
+        {featuredPkg && <section className="collection" aria-label="自然光影系列">
+          <PackageArtPreview pkg={featuredPkg} isDark={polarity==='dark'} highRes forceLive={stageLive && !previewPkg && !detailPkg}/>
+          <div className="collection-copy">
+            <div className="series"><span/> 自然光影系列　/　{String(featuredIdx+1).padStart(2,'0')}</div>
+            <h1>{featuredPkg.name}</h1>
+            <p>{featuredPkg.description.split('（')[0]}</p>
+            <div className="plate-cta-row"><button className="btn-obsidian" onClick={()=>void openMarketplaceLivePreview(featuredPkg)}><Play size={14}/>在线预览</button>
+              <button className="btn-hairline" onClick={()=>openWorkshop(featuredPkg)}><Sliders size={14}/>定制主题</button></div>
+          </div>
+          <div className="collection-strip" aria-label="切换主题">
+            {collection.map((pkg,i)=><button key={pkg.id} aria-pressed={i===featuredIdx} aria-label={pkg.name} title={pkg.name} onClick={()=>setFeaturedIdx(i)}><PackageArtPreview pkg={pkg} isDark={polarity==='dark'}/></button>)}
+            <button aria-label={stageLive?'暂停动效':'播放动效'} onClick={()=>setStageLive(!stageLive)}>{stageLive?<Pause size={15}/>:<Play size={15}/>}</button>
+          </div>
+        </section>}
+        <section className="catalog-section"><div className="section-rule-head"><h2>最新上架</h2><button className="btn-quiet" onClick={openMarket}>全部作品 <ChevronRight size={15}/></button></div>
+          {catalogState==='error' ? <button className="btn-hairline" onClick={()=>void fetchMarketplace()}>加载失败，重新加载</button> : catalogState==='loading'?<p>正在加载作品…</p>:<div className="market-grid">{newcomers.slice(0,4).map(renderCard)}</div>}
+        </section>
+        <section className="catalog-section"><div className="section-rule-head"><h2>工作台插件</h2><button className="btn-quiet" onClick={()=>setNav('studio')}>进入创作台 <ChevronRight size={15}/></button></div>
+          <div className="plugin-row">{newcomers.filter(p=>p.kind!=='theme').slice(0,3).map(pkg=><button key={pkg.id} onClick={()=>setDetailPkg(pkg)}><span><PackageArtPreview pkg={pkg} isDark={polarity==='dark'}/></span><strong>{pkg.name}<small>{CATEGORY_LABELS[pkg.category]} · v{pkg.version}</small></strong><ChevronRight size={16}/></button>)}</div>
+        </section>
+      </main>}
       {nav === "marketplace" ? (
-        <main className="page-shell">
+        <main className="page-shell catalog-page">
           <section className="market-hero">
-            <div className="market-hero-copy">
-              <h1 className="masthead-title">插件与视觉主题市场</h1>
-              <p className="masthead-lead">
-                探索自然光影主题、实时场景与工作台插件，支持在线体验和导出 <code>.omni-pkg</code>。
-              </p>
-            </div>
-
-            <div className="market-filter-tray">
+            <div className="catalog-title"><h1>插件市场</h1>
               <div className="search-shell">
                 <Search size={15} className="search-ico" aria-hidden="true" />
                 <input
@@ -1461,6 +1549,8 @@ export function App() {
                 ) : null}
               </div>
 
+            </div>
+            <div className="market-filter-tray">
               <div className="cat-scroll" role="tablist" aria-label="插件分类">
                 {MARKET_CATEGORIES.map((c) => (
                   <button
@@ -1475,84 +1565,13 @@ export function App() {
                   </button>
                 ))}
               </div>
+              <label className="market-order"><span>{orderedPackages.length} 个作品</span><select aria-label="排序方式" value={order} onChange={e=>setOrder(e.target.value as Order)}><option value="published">最新上架</option><option value="updated">最近更新</option><option value="downloads">下载最多</option></select></label>
             </div>
           </section>
 
-          {/* Single Concentric Featured Showcase Card */}
-          {featuredPkg ? (
-            <section className="opening-plate" aria-label="精选推荐">
-              <div className="plate-visual-col">
-                <PackageArtPreview pkg={featuredPkg} isDark={polarity === "dark"} highRes forceLive={stageLive && !previewPkg && !detailPkg} />
-                <button
-                  type="button"
-                  className="motion-toggle-pill"
-                  onClick={() => setStageLive((v) => !v)}
-                  aria-pressed={stageLive}
-                >
-                  {stageLive ? <Pause size={12} /> : <Play size={12} />}
-                  <span>{stageLive ? "动态" : "静态"}</span>
-                </button>
-              </div>
-
-              <div className="plate-ledger-col">
-                <div className="plate-meta-pills">
-                  <span className="soft-tag">
-                    <span className="live-signal-dot" aria-hidden="true" />
-                    {CATEGORY_LABELS[featuredPkg.category] ?? "精选"}
-                  </span>
-                  <span className="meta-ver">v{featuredPkg.version}</span>
-                </div>
-
-                <h2 className="plate-title">{featuredPkg.name}</h2>
-                <p className="plate-desc">{featuredPkg.description}</p>
-
-                <div className="plate-cta-row">
-                  <button
-                    type="button"
-                    onClick={() => void openMarketplaceLivePreview(featuredPkg)}
-                    className="btn-obsidian"
-                  >
-                    <Play size={14} />
-                    <span>打开沙箱预览</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNav("themes")}
-                    className="btn-hairline"
-                  >
-                    <span>进入主题工坊</span>
-                  </button>
-                </div>
-
-                <div className="plate-mini-index" aria-label="切换精选作品">
-                  {orderedPackages.slice(0, 4).map((pkg, idx) => (
-                    <button
-                      key={pkg.id}
-                      type="button"
-                      onClick={() => setFeaturedIdx(idx)}
-                      className={`mini-idx-row ${featuredPkg.id === pkg.id ? "active" : ""}`}
-                    >
-                      {illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia) ? (
-                        <img width="44" height="28" className="mini-idx-art" alt=""
-                          src={`./${illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia)}${polarity === "dark" ? "#night" : ""}`} />
-                      ) : <span className="mini-idx-dot" aria-hidden="true" />}
-                      <span className="mini-idx-name">{pkg.name}</span>
-                      <ArrowUpRight size={13} className="mini-idx-arrow" aria-hidden="true" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </section>
-          ) : null}
-
-          {/* Breathable Equal-Width 3-Column Market Grid */}
           <section className="catalog-section" aria-label="全部扩展与主题">
-            <div className="section-rule-head">
-              <h2>全部精选作品</h2>
-              <span className="catalog-counter">{orderedPackages.length} 个作品</span>
-            </div>
-
-            {orderedPackages.length === 0 ? (
+            {catalogState === 'error' ? <button className="btn-hairline" onClick={()=>void fetchMarketplace()}>加载失败，重新加载</button> : catalogState === 'loading' ? <p>正在加载作品…</p> :
+            orderedPackages.length === 0 ? (
               <div className="empty-well">
                 <p>当前检索条件下没有匹配的作品。</p>
                 <button
@@ -1568,73 +1587,7 @@ export function App() {
               </div>
             ) : (
               <div className="market-grid">
-                {orderedPackages.map((pkg) => {
-                  const has3d =
-                    (pkg.kind === "theme" || pkg.category === "theme-shader") &&
-                    pkg.manifest.contributes.shaders.length > 0;
-                  const isDarkPreview = has3d || pkg.category === "statusbar-widget" || pkg.kind === "fullstack";
-
-                  return (
-                    <article key={pkg.id} className="market-card">
-                      <button
-                        type="button"
-                        className={`card-media ${isDarkPreview ? "is-dark" : ""}`}
-                        onClick={() => setDetailPkg(pkg)}
-                        aria-label={`查看 ${pkg.name} 详情`}
-                      >
-                        <PackageArtPreview pkg={pkg} isDark={polarity === "dark"} />
-                        <span className="card-hover-pill" aria-hidden="true">
-                          详情 <ArrowUpRight size={11} />
-                        </span>
-                      </button>
-
-                      <div className="card-body">
-                        <button
-                          type="button"
-                          className="card-title-btn"
-                          onClick={() => setDetailPkg(pkg)}
-                        >
-                          {pkg.name}
-                        </button>
-                        <p className="card-desc">{pkg.description}</p>
-                      </div>
-
-                      <div className="card-footer">
-                        <div className="card-meta-left">
-                          <span>{CATEGORY_LABELS[pkg.category] ?? pkg.kind}</span>
-                          <span>·</span>
-                          <span>v{pkg.version}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => void openMarketplaceLivePreview(pkg)}
-                          className="btn-quiet sm"
-                        >
-                          <Play size={12} />
-                          <span>预览</span>
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-                {category === "all" && !query.trim() && orderedPackages.length % 3 === 2 ? (
-                  <button
-                    type="button"
-                    className="market-create-card"
-                    onClick={() => setNav("themes")}
-                  >
-                    <span className="create-card-icon" aria-hidden="true">
-                      <Plus size={20} />
-                    </span>
-                    <div className="create-card-copy">
-                      <strong>定制你的专属主题</strong>
-                      <span>自由组合 {STUDIO_PRESETS.length} 套配色、25 套动效与工作台布局，一键发布到市场。</span>
-                    </div>
-                    <span className="create-card-foot">
-                      打开主题工坊 <ArrowUpRight size={14} aria-hidden="true" />
-                    </span>
-                  </button>
-                ) : null}
+                {orderedPackages.map(renderCard)}
               </div>
             )}
           </section>
@@ -1707,17 +1660,8 @@ export function App() {
 
       {/* TAB 2: VISUAL THEME & APPEARANCE STUDIO */}
       {nav === "themes" ? (
-        <main className="page-shell">
-          <section className="subpage-head">
-            <span className="specimen-index">主题与外观工坊</span>
-            <h1>可视化主题与外观工坊</h1>
-            <p>
-              提供 {STUDIO_PRESETS.length} 套主题、25 套动效、6 套布局、多种工程首页和 5
-              大区域独立配色、自定义图片/GIF/MP4 壁纸与顶栏 7 项组件开关，所见即所得并一键导出{" "}
-              <code>.omni-pkg</code>。
-            </p>
-          </section>
-          <ThemeStudioPanel
+        <main className="page-shell workshop">
+          <ThemeStudioPanel initialThemeId={themeId} initialPolarity={polarity}
             onPublishTheme={publishPayloadToMarketplace}
             onOpenInIde={handleOpenThemeInIde}
           />
@@ -1733,9 +1677,9 @@ export function App() {
                 <div className="spec-card-ico">
                   <Lock size={20} aria-hidden="true" />
                 </div>
-                <h2>登录以进入创作台</h2>
+                <h2>插件创作台</h2>
                 <p>
-                  插件广场与主题规范可免登录自由浏览；新建/修改工程、实时编译、热推到真机及上架发布需要开发者或管理员身份。
+                  登录后从模板开始创作，编写代码、实时预览并发布到市场。
                 </p>
                 <div className="auth-actions" style={{ justifyContent: "center" }}>
                   <button
@@ -1794,7 +1738,11 @@ export function App() {
             </button>
           </div>
 
-          <div className="ide-grid">
+          <div className="ide-banner">
+            <h1>创作台</h1><span>{activeWs?.name ?? '选择工程'}</span>
+            <div>{[['editor','代码'],['split','分栏'],['preview','预览']].map(([mode,label])=><button key={mode} aria-pressed={ideLayout===mode} onClick={()=>setIdeLayout(mode!)}>{label}</button>)}</div>
+          </div>
+          <div className="ide-grid" data-layout={ideLayout}>
             <aside className={`ide-pane ide-sidebar ${mobileIdePane === "workspaces" ? "mobile-show" : ""}`}>
               <div className="ide-sec-row">
                 <span className="ide-sec-head">本地工程 ({workspaces.length})</span>
@@ -1842,13 +1790,14 @@ export function App() {
                 </div>
               </div>
 
+              <input type="search" aria-label="搜索工程" placeholder="搜索工程" className="ws-filter" value={workspaceFilter} onChange={e=>setWorkspaceFilter(e.target.value)}/>
               <div className="ws-list">
                 {workspaces.length === 0 ? (
                   <div className="ws-empty-note">
                     暂无本地工程，可随时从上方 7 套内置模板新建或一键恢复官方示例。
                   </div>
                 ) : (
-                  workspaces.map((ws) => (
+                  workspaces.filter(ws=>(ws.name+ws.id).toLowerCase().includes(workspaceFilter.toLowerCase())).map((ws) => (
                     <div
                       key={ws.id}
                       className={`ws-item-row ${ws.id === activeWs?.id ? "active" : ""}`}
@@ -1883,7 +1832,7 @@ export function App() {
               </div>
 
               <div className="ide-sec-head" style={{ marginTop: 18 }}>
-                代码片段注入（插入 activate 内部）
+                常用代码片段
               </div>
               <div className="snippet-list">
                 {Object.entries(REGION_SNIPPETS).map(([key, snip]) => (
@@ -2037,7 +1986,7 @@ export function App() {
                     </div>
                   ) : null}
 
-                  <div className="devlink-bar">
+                  <details className="dev-tools"><summary>Dev-Link · 真机联调</summary><div className="devlink-bar">
                     <div className="push-mode-switch" role="tablist" aria-label="热推模式">
                       <button
                         type="button"
@@ -2087,7 +2036,7 @@ export function App() {
                       <Send size={13} aria-hidden="true" />
                       <span>热推到真机</span>
                     </button>
-                  </div>
+                  </div></details>
                 </>
               ) : (
                 <div className="ide-starter-stage">
@@ -2543,6 +2492,7 @@ export function App() {
 
       {/* Mobile Bottom Navigation Bar */}
       <nav className="mobile-bottom-dock" aria-label="移动端底部导航">
+        <button onClick={()=>setNav('home')} className={nav==='home'?'dock-btn active':'dock-btn'}><Home size={18}/>首页</button>
         <button
           type="button"
           onClick={() => setNav("marketplace")}

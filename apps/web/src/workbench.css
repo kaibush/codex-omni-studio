@@ -1,0 +1,63 @@
+/* Shared session view for the kernel simulator and the theme editor. */
+.sim-workbench-inner { min-height:0; flex:1; font-size:12px; background:var(--sim-surface); color:var(--sim-ink) }
+.sample-heading, .sample-author, .sample-actions, .sample-task>div, .sim-workbench-inner summary { display:flex; align-items:center; gap:6px; font-weight:600 }
+.sample-heading { padding:9px 10px 3px }
+.sample-heading small,.sample-author small,.sim-workbench-inner summary small { color:var(--sim-muted); font-weight:400; margin-left:auto }
+.sample-heading button,.sample-copy { display:grid; place-content:center; width:26px; height:26px; border:0; background:transparent; color:inherit; border-radius:7px }
+.sample-heading button:hover,.sample-copy:hover,.sim-workbench-inner summary:hover { background:var(--sim-surface-2) }
+.sim-workbench-inner .sim-wb-tabs { background:color-mix(in srgb,var(--sim-ink) 5%,transparent); margin:4px 8px 9px; padding:2px; border:1px solid var(--sim-border); border-radius:13px;gap:1px }
+.sim-workbench-inner .sim-wb-tabs button { justify-content:center;flex:auto; padding:5px 3px; font-size:11px; white-space:nowrap }
+.sim-workbench-inner .sim-wb-body { background:color-mix(in srgb,var(--sim-ink) 2%,transparent); padding:10px; border-top:1px solid var(--sim-border); overflow:auto; overscroll-behavior:contain }
+.sim-wb-body>details,.sample-task { position:relative; border-radius:13px; background:var(--sim-surface); border:1px solid var(--sim-border); overflow:hidden; margin-bottom:9px; box-shadow:0 3px 14px #18233606 }
+.sample-task { padding:11px }
+.sample-task strong small {display:block; color:var(--sim-muted);font-weight:400;margin-top:2px}
+.sample-task span {font-size:10px; margin-left:auto; padding:3px 5px; background:var(--sim-surface-2);border-radius:6px}
+.sample-task>div+div {margin-top:11px}
+.sample-task>div+div span {flex:1; text-align:center}
+.sim-workbench-inner summary {cursor:pointer; padding:9px; font-size:11px;list-style:none}
+.sim-workbench-inner summary::-webkit-details-marker {display:none}
+.sim-workbench-inner details>summary:before {content:'›'; font-size:14px;line-height:1}
+.sim-workbench-inner details[open]>summary:before {transform:rotate(90deg)}
+.sim-workbench-inner details details { border-top:1px solid var(--sim-border) }
+.sim-workbench-inner details details summary { font-weight:400; color:var(--sim-muted) }
+.sim-workbench-inner details details summary:before {display:none}
+.sample-copy { position:absolute;right:5px;top:4px }
+.sim-wb-body>pre,.sim-wb-body details pre,.sample-call pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:10px; margin:0; background:color-mix(in srgb,var(--sim-ink) 3%,transparent);font:11px/1.65 ui-monospace,monospace }
+.sim-wb-body ol { padding-left:22px; line-height:2 }
+.sim-host-frame .sim-slot-fill,.sim-host-frame .sim-xray-box,.sim-host-frame .sim-body-grid>* { min-height:0 }
+.sim-host-frame .sim-col-main,.ts-mock-main {container-type:inline-size}
+.sim-host-frame .sim-timeline-content,.sim-host-frame .sim-composer-slot { width:100%;max-width:800px;margin-inline:auto;padding-inline:clamp(12px,6cqi,48px) }
+.sim-host-frame .sim-composer-slot,.sim-host-frame.sim-has-3d-bg .sim-composer-slot { background:transparent; border:0 }
+.sim-host-frame .sim-builtin-composer,.ts-mock-main .sim-builtin-composer { align-items:stretch;flex-direction:column; border-radius:18px; padding:12px; background:color-mix(in srgb,var(--sim-surface) 95%,transparent);box-shadow:0 5px 20px #0000000a }
+.sim-builtin-composer textarea { width:100%; background:none; color:inherit; border:none; resize:none; font:inherit;font-size:13px;line-height:1.5; padding:0 }
+.sample-actions {font-size:10px; gap:6px}
+.sample-actions span {white-space:nowrap;background:var(--sim-surface-2);border-radius:18px;padding:5px 8px}
+.sample-actions svg {margin-left:auto}
+.sample-actions .sim-send-btn {background:var(--sim-accent); padding:6px}
+.sample-author {font-size:11px;margin-bottom:6px}
+.sample-call {font-size:11px; background:color-mix(in srgb,var(--sim-ink) 6%,transparent);border-radius:11px; overflow-wrap:anywhere}
+.sample-call summary {padding:8px 12px;cursor:pointer}
+.sample-call pre {max-height:120px;overflow:auto}
+.sim-host-frame .sim-msg-ai,.ts-mock-chat .sim-msg-ai { padding:4px; font-size:13px; line-height:1.7 }
+.sim-host-frame.sim-illustrated .sim-msg-ai { text-shadow:0 1px 4px var(--sim-bg) }
+.sim-host-frame.sim-illustrated .sim-col-main {--sim-muted:color-mix(in srgb,var(--sim-ink) 75%,transparent)}
+.sim-host-frame.sim-illustrated .sim-header,.sim-host-frame.sim-illustrated .sim-col-sidebar {border-color:var(--sim-border)}
+.sim-host-frame .sim-explore-action {bottom:auto; top:53px; right:12px}
+@container (max-width: 425px) {
+  .sim-header .sim-shader-tag,.sim-header .sim-meta-ver,.sim-header .sim-badge,.sample-actions span:nth-child(3n+1):not(:first-child) {display:none}
+}
+@container (max-width: 285px) { .sample-actions span:nth-child(2){display:none} }
+@media(min-width:768px){
+  .sandbox-modal-card .sim-host-frame.sim-desktop-frame {height:clamp(440px,calc(100dvh - 235px),890px);min-height:0}
+  .sandbox-modal-card .sim-body-grid {min-height:0}
+  .sim-grid-desktop .sim-builtin-sidebar {overflow:auto}
+}
+@container (min-width:781px){
+  .sim-host-frame.sim-layout-left-rail .sim-body-grid.sim-grid-desktop:not(.sim-no-workbench) {grid-template-columns:clamp(145px,16%,218px) minmax(0,1fr) clamp(238px,24%,340px)}
+  .sim-host-frame.sim-layout-zen-focus .sim-body-grid.sim-grid-desktop:not(.sim-no-workbench) {grid-template-columns:minmax(0,1fr) 245px}
+}
+@container (max-width:780px){
+  .sim-host-frame .sim-body-grid.sim-grid-desktop .sim-col-workbench {position:absolute; inset:0 0 0 auto; width:min(315px,100%); z-index:7; max-height:none;box-shadow:-10px 0 28px #0001; background:var(--sim-surface)}
+  .sim-host-frame .sim-body-grid.sim-grid-desktop .sim-col-sidebar {width:min(142px,100%)}
+  .sim-host-frame.sim-layout-left-rail .sim-body-grid.sim-grid-desktop {grid-template-columns:min(142px,30%) minmax(0,1fr)}
+}
