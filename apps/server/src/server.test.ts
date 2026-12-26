@@ -43,7 +43,8 @@ describe("codex-omni-studio standalone server, RBAC & security hardening", () =>
     const catalog = (await app.inject("/api/registry/packages")).json().packages as {id:string;downloadUrl:string}[];
     expect(health.json().packagesCount).toBe(catalog.length);
     expect(catalog.some(pkg => pkg.id === "official.theme.crt-amber")).toBe(false);
-    for (const id of ["official.glacier-cyber-3d-suite", "official.theme.tide-post", "official.theme.meadow-rail", "official.theme.lunar-radio"]) {
+    for (const id of ["official.glacier-cyber-3d-suite", "official.theme.tide-post", "official.theme.meadow-rail", "official.theme.lunar-radio",
+      "official.theme.rain-pond", "official.theme.wind-meadow", "official.theme.wild-bend"]) {
       const pkg = catalog.find(item => item.id === id)!;
       const pack = unpackOmniPackage((await app.inject(pkg.downloadUrl)).rawPayload);
       const asset = String(pack.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia).slice(8);

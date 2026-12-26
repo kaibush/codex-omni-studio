@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice" fill="none">
+<title>旷野回湾 · 归鹤</title>
+<style>
+.art {--a:#f49774;--b:#ffdf9a;--c:#fff6c5;--d:#e69573;--e:#b85a58;--f:#843e55;--g:#513251;--h:#95d6cb;--i:#fff8ea}
+#night:target ~ .art,#night-live:target ~ .art {--a:#544377;--b:#f79577;--c:#ffe6ad;--d:#ad6476;--e:#824866;--f:#533958;--g:#312e4e;--h:#88b9c6;--i:#fff4da}
+@media (prefers-reduced-motion:no-preference) {
+  :target[id$="live"] ~ .art .flock {animation:soar 18s steps(144) infinite alternate}
+  @keyframes soar {to {transform:translate(86px,-22px)}}
+}
+</style>
+<g id="night"/><g id="live"/><g id="night-live"/>
+<g class="art">
+<defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="var(--a)"/><stop offset=".64" stop-color="var(--b)"/></linearGradient></defs>
+<path fill="url(#wash)" d="M0 0H1200V760H0Z"/>
+<defs>
+ <path id="crane" fill="var(--i)" d="M-70 9L-23 2Q-63 -1 -102 -53Q-55 -31 -17 -26L6 -4Q18 -35 64 -45L29 -5Q70 -3 72 -12Q78 -25 90 -15L104 -12L82 -12Q72 6 30 9L-13 10Z"/>
+ <path id="yucca" fill="var(--g)" d="M0 0L-72 -56L-19 -27L-62 -96L-12 -50L-14 -131L8 -52L47 -108L24 -33L79 -55L25 0Z"/>
+</defs>
+<circle cx="636" cy="310" r="159" fill="var(--c)"/>
+<path fill="var(--c)" opacity=".6" d="M0 101L437 150L56 136L257 161L0 158ZM842 277L1200 189V210Z"/>
+<path fill="var(--d)" d="M0 260L300 365L461 354L484 371L689 367L723 319L788 318L799 339L830 340L873 378L1200 270V760H0Z"/>
+<path fill="var(--e)" d="M0 312L122 297L149 215L249 219L263 312L309 321L373 391L651 425L1200 384V760H0Z"/>
+<path fill="var(--f)" d="M0 405L249 439L770 402L868 374L915 340L938 262L1064 241L1102 347L1200 296V760H0Z"/>
+<path fill="var(--d)" d="M0 462L1200 412V760H0Z"/>
+<path fill="var(--e)" d="M0 474L561 493L251 534L991 497L1200 458V760H0Z"/>
+<path fill="var(--h)" d="M632 429C1060 447 295 471 542 502S1188 533 489 760H30C790 585 904 572 515 521S949 457 632 429"/>
+<path fill="var(--c)" d="M632 429C1060 447 295 471 542 502S1188 533 489 760H394C1172 538 742 537 539 508S1025 450 632 429M612 569L758 563L686 570L726 573L577 576ZM415 654L589 643L471 655Z"/>
+<path fill="var(--f)" d="M0 499L343 565L442 569L193 608L0 646ZM1200 503L1011 528L886 635L1200 562Z"/>
+<path fill="var(--g)" d="M0 544L95 583L216 595L322 651L0 733ZM1200 531L923 628L845 623L653 713L533 760H1200Z"/>
+<use href="#yucca" transform="translate(140 619)"/><use href="#yucca" transform="translate(986 641) scale(1.4)"/><use href="#yucca" transform="translate(872 655) scale(.6)"/>
+<g class="flock"><use href="#crane" transform="translate(580 283) rotate(-8) scale(.88)"/><use href="#crane" transform="translate(427 233) rotate(-9) scale(.51)"/><use href="#crane" transform="translate(474 325) rotate(3) scale(.37)"/></g>
+</g></svg>

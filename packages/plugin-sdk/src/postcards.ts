@@ -85,6 +85,30 @@ const editions = [
     ink: "#363259",
     badge: "太空丝印",
   },
+  {
+    key: "rain", id: "rain-pond", name: "听雨小池", enName: "Rain on the Pond",
+    description: "雨滴落在青瓷色的池塘，一只橘红锦鲤从荷叶下游过。",
+    layoutMode: "left-rail", homeStyle: "studio", chatStyle: "editorial",
+    headerPreset: "strip", layoutHint: "经典左栏 · 悬浮输入框", category: "glass",
+    accent: "#086960", canvas: "#eef9f6", night: "#193f50", glow: "#92ebd9",
+    ink: "#143f43", badge: "雨落荷塘",
+  },
+  {
+    key: "wind", id: "wind-meadow", name: "风过草甸", enName: "Kite Meadow",
+    description: "一只朱红风筝越过层层绿坡，风吹弯草梢，白色小花铺满山脊。",
+    layoutMode: "zen-focus", homeStyle: "zen", chatStyle: "magazine",
+    headerPreset: "minimal", layoutHint: "专注布局 · 窄幅阅读", category: "minimal",
+    accent: "#426126", canvas: "#f6f9ed", night: "#30483e", glow: "#d3ec95",
+    ink: "#2b4222", badge: "风吹草浪",
+  },
+  {
+    key: "wild", id: "wild-bend", name: "旷野回湾", enName: "Riverbend",
+    description: "落日把旷野染成杏色，白鹤越过层叠的紫色台地，河水在谷底转了个弯。",
+    layoutMode: "topbar", homeStyle: "topbar", chatStyle: "editorial",
+    headerPreset: "strip", layoutHint: "顶栏导航 · 宽景画布", category: "spatial",
+    accent: "#91412d", canvas: "#fff6ed", night: "#453950", glow: "#ffca95",
+    ink: "#543240", badge: "旷野暮色",
+  },
 ] as const;
 
 export const POSTCARDS: OmniBuiltinThemePreset[] = editions.map((edition) => ({
@@ -112,9 +136,9 @@ export const POSTCARDS: OmniBuiltinThemePreset[] = editions.map((edition) => ({
     sidebarSurface: "solid",
     headerSurface: "flat",
     workbenchSurface: "docked",
-    chatWidth: edition.key === "rail" ? "narrow" : "standard",
+    chatWidth: (edition.key === "rail" || edition.key === "wind") ? "narrow" : "standard",
     execRailStyle: edition.key === "orbit" ? "left-rail" : "minimal",
-    composerStyle: edition.key === "rail" ? "minimal" : "floating",
+    composerStyle: (edition.key === "rail" || edition.key === "wind") ? "minimal" : "floating",
   },
 }));
 
