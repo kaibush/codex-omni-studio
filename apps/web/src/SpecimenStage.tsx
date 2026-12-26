@@ -6,8 +6,10 @@ import {
   FRAG_3D_GOLDEN_OCEAN,
   FRAG_3D_QUANTUM_WORMHOLE,
   FRAG_3D_TRON_HORIZON,
-  GLSL_3D_COMMON
-} from "@codex-omni/plugin-sdk";
+  GLSL_3D_COMMON,
+  BAKED_SCENES,
+  hashShader
+} from "@codex-omni/plugin-sdk/studio";
 import React, { useEffect, useRef, useState } from "react";
 
 export const SPECIMEN_GLSL_COMMON = GLSL_3D_COMMON;
@@ -51,7 +53,7 @@ export function isSoftwareWebGL(): boolean {
   if (cachedIsSoftwareGl !== null) return cachedIsSoftwareGl;
   try {
     const c = document.createElement("canvas");
-    const gl = c.getContext("webgl");
+    const gl = c.getContext("webgl", { failIfMajorPerformanceCaveat: true });
     if (!gl) {
       cachedIsSoftwareGl = true;
       return true;
@@ -60,7 +62,7 @@ export function isSoftwareWebGL(): boolean {
     const renderer = ext
       ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "")
       : String(gl.getParameter(gl.RENDERER) || "");
-    cachedIsSoftwareGl = /swiftshader|llvmpipe|software|mesa offscreen|microsoft basic render|virtualbox|vmware/i.test(
+    cachedIsSoftwareGl = /swiftshader|llvmpipe|softpipe|subzero|software|mesa offscreen|microsoft basic render|virtualbox|vmware/i.test(
       renderer
     );
     gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -71,19 +73,24 @@ export function isSoftwareWebGL(): boolean {
   }
 }
 
-function hashShader(src: string): string {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < src.length; i++) {
-    h ^= src.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return `${src.length}-${h.toString(36)}`;
+export function useReducedMotion() {
+  const [reduced, setReduced] = useState(() => typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
+  useEffect(() => {
+    const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!query) return;
+    const sync = () => setReduced(query.matches);
+    sync();
+    query.addEventListener?.("change", sync);
+    return () => query.removeEventListener?.("change", sync);
+  }, []);
+  return reduced;
 }
 
 const bakedCache = new Map<string, string>();
 let bakerCanvas: HTMLCanvasElement | null = null;
 let bakerGl: WebGLRenderingContext | null = null;
-let bakerQueue: Array<() => void> = [];
+const bakerQueue: Array<() => void> = [];
 let bakerRunning = false;
 
 function drainBakerQueue() {
@@ -95,7 +102,7 @@ function drainBakerQueue() {
       bakerRunning = false;
       return;
     }
-    job();
+    try { job(); } catch (err) { console.warn("Preview bake failed", err); }
     // Yield to browser paint/input between heavy CPU/GPU frames
     window.setTimeout(next, 16);
   };
@@ -136,7 +143,11 @@ function bakeSingleShaderFrame(
 
   const vs = gl.createShader(gl.VERTEX_SHADER);
   const fs = gl.createShader(gl.FRAGMENT_SHADER);
-  if (!vs || !fs) return { error: "Shader 初始化失败" };
+  if (!vs || !fs) {
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    return { error: "Shader 初始化失败" };
+  }
   gl.shaderSource(vs, VERT_SRC);
   gl.compileShader(vs);
   gl.shaderSource(fs, fragSrc);
@@ -183,7 +194,7 @@ function bakeSingleShaderFrame(
   gl.uniform1f(gl.getUniformLocation(prog, "u_energy"), 0.45);
   gl.uniform2f(gl.getUniformLocation(prog, "u_pointer"), 0.5, 0.5);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
-  gl.finish();
+
 
   let dataUrl = "";
   try {
@@ -208,6 +219,8 @@ interface SpecimenShaderCanvasProps {
   pointer?: { x: number; y: number };
   className?: string;
   highRes?: boolean;
+  lowPower?: boolean;
+  trackPointer?: boolean;
   /** When true, renders one cached frame to an <img> via the shared baker (0 ongoing CPU/GPU cost). */
   staticMode?: boolean;
   /** Explicit user override: true forces live animation (12fps cap on software GPU), false forces static frame. */
@@ -221,6 +234,8 @@ export function SpecimenShaderCanvas({
   pointer = { x: 0.5, y: 0.5 },
   className = "",
   highRes = false,
+  lowPower = false,
+  trackPointer = false,
   staticMode = false,
   forceLive,
   onCompileError
@@ -229,24 +244,19 @@ export function SpecimenShaderCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pointerRef = useRef(pointer);
   pointerRef.current = pointer;
-  const visibleRef = useRef(true);
   const [inView, setInView] = useState(!staticMode);
-
-  const isSoft = typeof window !== "undefined" && isSoftwareWebGL();
-  const prefersReduced =
-    typeof window !== "undefined" &&
-    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-  const useStaticImg =
-    forceLive === true
-      ? false
-      : forceLive === false
-        ? true
-        : staticMode || prefersReduced || isSoft;
-
-  const bakeW = highRes ? 720 : 520;
-  const bakeH = highRes ? 460 : 325;
-  const cacheKey = `${hashShader(glslSource)}:${isDark ? 1 : 0}:${bakeW}x${bakeH}`;
-  const [bakedSrc, setBakedSrc] = useState<string | null>(() => bakedCache.get(cacheKey) ?? null);
+  const [failedKey, setFailedKey] = useState("");
+  const [missingPoster, setMissingPoster] = useState("");
+  const reduced = useReducedMotion();
+  const isSoft = lowPower || (typeof window !== "undefined" && isSoftwareWebGL());
+  const key = React.useMemo(() => hashShader(glslSource), [glslSource]);
+  const poster = BAKED_SCENES.has(key) ? `./scenes/${key}-${isDark ? 1 : 0}.webp` : "";
+  const useStaticImg = reduced || failedKey === key || !(forceLive ?? (!staticMode && !isSoft));
+  const bakeW = isSoft ? 320 : highRes ? 720 : 520;
+  const bakeH = isSoft ? 200 : highRes ? 460 : 325;
+  const cacheKey = `${key}:${isDark ? 1 : 0}:${bakeW}x${bakeH}`;
+  const [baked, setBaked] = useState<{ key: string; url: string }>();
+  const bakedSrc = (poster !== missingPoster && poster) || (baked?.key === cacheKey && baked.url) || bakedCache.get(cacheKey);
 
   // Lazy-observe offscreen static cards so large catalogs (40+ themes) paint immediately
   useEffect(() => {
@@ -272,28 +282,27 @@ export function SpecimenShaderCanvas({
   // Static single-context baking path (zero persistent WebGL contexts & zero idle CPU)
   useEffect(() => {
     if (!useStaticImg || !glslSource.trim()) return;
-    const hit = bakedCache.get(cacheKey);
-    if (hit) {
-      setBakedSrc(hit);
+    if (bakedSrc) {
       onCompileError?.(null);
       return;
     }
     if (!inView) return;
-    setBakedSrc(null);
+
     let cancelled = false;
     bakerQueue.push(() => {
       if (cancelled) return;
       const again = bakedCache.get(cacheKey);
       if (again) {
-        setBakedSrc(again);
+        setBaked({ key: cacheKey, url: again });
         onCompileError?.(null);
         return;
       }
       const res = bakeSingleShaderFrame(glslSource, isDark, bakeW, bakeH);
       if (cancelled) return;
       if (res.dataUrl) {
+        if (bakedCache.size >= 32) bakedCache.delete(bakedCache.keys().next().value!);
         bakedCache.set(cacheKey, res.dataUrl);
-        setBakedSrc(res.dataUrl);
+        setBaked({ key: cacheKey, url: res.dataUrl });
         onCompileError?.(null);
       } else if (res.error) {
         onCompileError?.(res.error);
@@ -303,7 +312,7 @@ export function SpecimenShaderCanvas({
     return () => {
       cancelled = true;
     };
-  }, [useStaticImg, inView, glslSource, isDark, bakeW, bakeH, cacheKey, onCompileError]);
+  }, [useStaticImg, inView, glslSource, isDark, bakeW, bakeH, cacheKey, bakedSrc, onCompileError]);
 
   // Live throttled WebGL path (hardware GPU only, paused off-screen & when tab hidden)
   useEffect(() => {
@@ -314,17 +323,6 @@ export function SpecimenShaderCanvas({
       return;
     }
 
-    const observer =
-      typeof IntersectionObserver !== "undefined"
-        ? new IntersectionObserver(
-            (entries) => {
-              visibleRef.current = entries[0]?.isIntersecting ?? true;
-            },
-            { threshold: 0.05 }
-          )
-        : null;
-    observer?.observe(canvas);
-
     const gl = canvas.getContext("webgl", {
       alpha: true,
       premultipliedAlpha: true,
@@ -332,12 +330,9 @@ export function SpecimenShaderCanvas({
       preserveDrawingBuffer: false
     });
     if (!gl) {
-      observer?.disconnect();
+      setFailedKey(key);
       return;
     }
-
-    const handleContextLost = (e: Event) => e.preventDefault();
-    canvas.addEventListener("webglcontextlost", handleContextLost, false);
 
     const raw = glslSource.trim();
     const hasHeader =
@@ -348,7 +343,9 @@ export function SpecimenShaderCanvas({
     const vs = gl.createShader(gl.VERTEX_SHADER);
     const fs = gl.createShader(gl.FRAGMENT_SHADER);
     if (!vs || !fs) {
-      observer?.disconnect();
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      setFailedKey(key);
       return;
     }
     gl.shaderSource(vs, VERT_SRC);
@@ -360,13 +357,14 @@ export function SpecimenShaderCanvas({
       onCompileError?.(`GLSL 编译失败: ${log.trim()}`);
       gl.deleteShader(vs);
       gl.deleteShader(fs);
-      observer?.disconnect();
       return;
     }
 
     const prog = gl.createProgram();
     if (!prog) {
-      observer?.disconnect();
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      setFailedKey(key);
       return;
     }
     gl.attachShader(prog, vs);
@@ -377,7 +375,6 @@ export function SpecimenShaderCanvas({
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
       onCompileError?.(`GLSL 链接失败: ${gl.getProgramInfoLog(prog) ?? ""}`);
       gl.deleteProgram(prog);
-      observer?.disconnect();
       return;
     }
     onCompileError?.(null);
@@ -400,21 +397,45 @@ export function SpecimenShaderCanvas({
     let rafId = 0;
     let lastDraw = 0;
     const startMs = performance.now();
-    // Cloud desktop software WebGL runs gently at 12fps when user enables live animation; hardware GPUs run 24fps.
-    const minIntervalMs = isSoft ? 1000 / 12 : 1000 / 24;
-
+    let visible = typeof IntersectionObserver === "undefined";
+    let slowFrames = 0;
+    let budget = isSoft ? 320 * 200 : highRes ? 960 * 640 : 560 * 350;
+    const minIntervalMs = 1000 / (isSoft ? 12 : 24);
+    const parent = trackPointer ? canvas.parentElement : null;
+    const pointerTarget = { x: 0.5, y: 0.5 };
+    const move = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      pointerTarget.x = (e.clientX - rect.left) / rect.width;
+      pointerTarget.y = 1 - (e.clientY - rect.top) / rect.height;
+    };
+    const reset = () => { pointerTarget.x = pointerTarget.y = 0.5; };
+    parent?.addEventListener("pointermove", move, { passive: true });
+    parent?.addEventListener("pointerleave", reset);
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      setFailedKey(key);
+    };
+    canvas.addEventListener("webglcontextlost", handleContextLost);
     const drawFrame = (now: number) => {
-      if (disposed || gl.isContextLost()) return;
+      if (disposed || gl.isContextLost() || !visible || document.hidden) return;
       rafId = window.requestAnimationFrame(drawFrame);
-      if (!visibleRef.current || document.hidden) return;
       if (now - lastDraw < minIntervalMs && lastDraw !== 0) return;
+      slowFrames = lastDraw && now - lastDraw > minIntervalMs * 1.8 ? slowFrames + 1 : 0;
+      if (slowFrames >= 4) {
+        if (budget <= 240 * 150) {
+          setFailedKey(key);
+          return;
+        }
+        budget = Math.max(240 * 150, budget / 2);
+        slowFrames = 0;
+      }
       lastDraw = now;
-
-      const dpr = Math.min(window.devicePixelRatio || 1, isSoft ? 0.75 : highRes ? 1.1 : 0.9);
-      const maxW = isSoft ? 480 : highRes ? 760 : 560;
-      const maxH = isSoft ? 300 : highRes ? 480 : 350;
-      const w = Math.max(240, Math.min(maxW, Math.round((canvas.clientWidth || 480) * dpr)));
-      const h = Math.max(150, Math.min(maxH, Math.round((canvas.clientHeight || 300) * dpr)));
+      const width = canvas.clientWidth || 480;
+      const height = canvas.clientHeight || 300;
+      const scale = Math.min(1, Math.sqrt(budget / (width * height)));
+      const w = Math.max(1, Math.round(width * scale));
+      const h = Math.max(1, Math.round(height * scale));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -426,26 +447,43 @@ export function SpecimenShaderCanvas({
       gl.uniform1f(uTime, (now - startMs) * 0.001 + 4.2);
       gl.uniform1f(uDark, isDark ? 1.0 : 0.0);
       gl.uniform1f(uEnergy, 0.45);
-      gl.uniform2f(uPtr, pointerRef.current.x, pointerRef.current.y);
+      const pos = trackPointer ? pointerTarget : pointerRef.current;
+      gl.uniform2f(uPtr, pos.x, pos.y);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
-    drawFrame(performance.now());
+    const sync = () => {
+      window.cancelAnimationFrame(rafId);
+      lastDraw = 0;
+      if (visible && !document.hidden) rafId = window.requestAnimationFrame(drawFrame);
+    };
+    const observer = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(entries => {
+      visible = entries[0]?.isIntersecting ?? false;
+      sync();
+    });
+    observer?.observe(canvas);
+    document.addEventListener("visibilitychange", sync);
+    sync();
 
     return () => {
       disposed = true;
       window.cancelAnimationFrame(rafId);
       observer?.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      parent?.removeEventListener("pointermove", move);
+      parent?.removeEventListener("pointerleave", reset);
       canvas.removeEventListener("webglcontextlost", handleContextLost);
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
     };
-  }, [useStaticImg, isSoft, glslSource, isDark, highRes, onCompileError]);
+  }, [useStaticImg, isSoft, glslSource, isDark, highRes, key, trackPointer, onCompileError]);
 
   if (useStaticImg) {
     return bakedSrc ? (
       <img
         src={bakedSrc}
+        loading="lazy"
+        onError={() => setMissingPoster(poster)}
         alt=""
         decoding="async"
         className={`specimen-gl-canvas specimen-baked-img ${className}`}

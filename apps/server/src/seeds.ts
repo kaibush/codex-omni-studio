@@ -1,10 +1,12 @@
 import {
+  type OmniPluginManifest
+} from "@codex-omni/plugin-sdk";
+import {
   ALL_36_OMNI_THEMES,
   FRAG_3D_ALPINE_CATHEDRAL,
   FRAG_3D_CYBER_MEGACITY,
-  FRAG_3D_GLACIER_RECON,
-  type OmniPluginManifest
-} from "@codex-omni/plugin-sdk";
+  FRAG_3D_GLACIER_RECON
+} from "@codex-omni/plugin-sdk/studio";
 
 export interface SeedPluginTemplate {
   manifest: OmniPluginManifest;
@@ -13,6 +15,10 @@ export interface SeedPluginTemplate {
   shaderGlsl?: string | undefined;
   styleCss?: string | undefined;
 }
+
+// Themes declare their resources. Only the host decides when to select or draw them.
+const DECLARATIVE_THEME_CLIENT = `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
+export default defineClientPlugin({ activate() {} });`;
 
 export const OFFICIAL_SEED_PLUGINS: SeedPluginTemplate[] = [
   {
@@ -502,7 +508,7 @@ export default defineClientPlugin({
       id: "official.glacier-cyber-3d-suite",
       name: "冰原行者 · 真 3D 电影视效主题包",
       enName: "Glacier Recon 3D Cinema Theme",
-      version: "2.2.0",
+      version: "2.3.0",
       kind: "theme",
       author: "Omni Core Team",
       description:
@@ -753,186 +759,7 @@ html.dark[data-ui-theme="plugin-glacier-3d"] .home-hero-title {
         previewPreset: "workspace-chat"
       }
     },
-    clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
-
-const COMPANION_GLSL = ${JSON.stringify(FRAG_3D_GLACIER_RECON)};
-const VERT_SRC = "attribute vec2 a_pos; varying vec2 v_uv; void main(){ v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }";
-
-export default defineClientPlugin({
-  activate(ctx) {
-    // Host PluginHostProvider declaratively registers contributes.themes & contributes.shaders.
-    // We do NOT call setActiveTheme on activation so user theme choice is never overridden.
-
-    const THEME_ID = "plugin-glacier-3d";
-    const SCENE_ID = "plugin-shader-glacier-3d";
-    const CANVAS_ID = "omni-glacier-companion-3d";
-    let rafId = 0;
-    let activeCanvas: HTMLCanvasElement | null = null;
-    let activeGl: WebGLRenderingContext | null = null;
-    let activeProg: WebGLProgram | null = null;
-    let activeBuf: WebGLBuffer | null = null;
-    let disposed = false;
-
-    function isExplicitStaticMode(): boolean {
-      try {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i) || "";
-          if (k.indexOf("codex-omni-local-render-mode-v1") === 0) {
-            const raw = localStorage.getItem(k) || "";
-            if (raw.indexOf("static") !== -1) return true;
-          }
-        }
-      } catch (e) {}
-      return false;
-    }
-
-    function isThemeActive(): boolean {
-      const root = document.documentElement;
-      return (
-        root.dataset.uiTheme === THEME_ID &&
-        root.dataset.uiAmbientScene === SCENE_ID &&
-        !isExplicitStaticMode()
-      );
-    }
-
-    function hostHasLiveWebGL(): boolean {
-      const canvases = Array.from(document.querySelectorAll("canvas")) as HTMLCanvasElement[];
-      for (const c of canvases) {
-        if (c.id === CANVAS_ID) continue;
-        const style = window.getComputedStyle(c);
-        if (style.position === "fixed" && c.clientWidth >= window.innerWidth * 0.5) {
-          // If canvas already bound to 2D context (host static fallback), getContext("webgl") returns null
-          if (c.getContext("webgl")) return true;
-        }
-      }
-      return false;
-    }
-
-    function mountCanvas() {
-      if (activeCanvas) return;
-      const c = document.createElement("canvas");
-      c.id = CANVAS_ID;
-      c.setAttribute("aria-hidden", "true");
-      c.style.cssText =
-        "position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;transition:opacity .4s ease;";
-      document.body.insertBefore(c, document.body.firstChild);
-      const gl = c.getContext("webgl", { alpha: false, antialias: false, preserveDrawingBuffer: false });
-      if (!gl) { c.remove(); return; }
-      const compile = (type: number, src: string) => {
-        const sh = gl.createShader(type);
-        if (!sh) return null;
-        gl.shaderSource(sh, src);
-        gl.compileShader(sh);
-        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { gl.deleteShader(sh); return null; }
-        return sh;
-      };
-      const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
-      const fs = compile(gl.FRAGMENT_SHADER, COMPANION_GLSL);
-      if (!vs || !fs) { c.remove(); return; }
-      const prog = gl.createProgram();
-      if (!prog) { c.remove(); return; }
-      gl.attachShader(prog, vs);
-      gl.attachShader(prog, fs);
-      gl.linkProgram(prog);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { c.remove(); return; }
-      gl.useProgram(prog);
-      const buf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      const aPos = gl.getAttribLocation(prog, "a_pos");
-      gl.enableVertexAttribArray(aPos);
-      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-      activeCanvas = c;
-      activeGl = gl;
-      activeProg = prog;
-      activeBuf = buf;
-    }
-
-    function unmountCanvas() {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = 0;
-      if (activeGl) {
-        if (activeBuf) activeGl.deleteBuffer(activeBuf);
-        if (activeProg) activeGl.deleteProgram(activeProg);
-      }
-      activeCanvas?.remove();
-      activeCanvas = null;
-      activeGl = null;
-      activeProg = null;
-      activeBuf = null;
-    }
-
-    let startMs = performance.now();
-    let lastDraw = 0;
-    let fpsInterval = 1000 / 16;
-    let qualityScale = 0.46;
-    const loop = (now: number) => {
-      if (disposed || !activeCanvas || !activeGl || !activeProg) return;
-      rafId = requestAnimationFrame(loop);
-      const gl = activeGl;
-      if (document.hidden || now - lastDraw < fpsInterval) return;
-      const delta = lastDraw === 0 ? 60 : now - lastDraw;
-      lastDraw = now;
-      // Adaptive software-GPU governor: relax framerate & pixel budget when frames are heavy
-      if (delta > 190 && fpsInterval < 110) {
-        fpsInterval = 1000 / 9;
-        qualityScale = Math.max(0.28, qualityScale * 0.72);
-      } else if (delta > 115 && fpsInterval < 80) {
-        fpsInterval = 1000 / 12;
-        qualityScale = Math.max(0.32, qualityScale * 0.82);
-      }
-      const cssW = window.innerWidth || 1280;
-      const cssH = window.innerHeight || 800;
-      const scale = qualityScale * (cssW < 768 ? 1.25 : cssW > 1600 ? 0.9 : 1.0);
-      const w = Math.max(200, Math.min(560, Math.round(cssW * scale)));
-      const h = Math.max(160, Math.min(560, Math.round(cssH * scale)));
-      if (activeCanvas.width !== w || activeCanvas.height !== h) {
-        activeCanvas.width = w;
-        activeCanvas.height = h;
-      }
-      gl.viewport(0, 0, w, h);
-      gl.uniform2f(gl.getUniformLocation(activeProg, "u_resolution"), w, h);
-      gl.uniform1f(gl.getUniformLocation(activeProg, "u_time"), (now - startMs) * 0.001 + 6.0);
-      gl.uniform1f(gl.getUniformLocation(activeProg, "u_dark"), document.documentElement.classList.contains("dark") ? 1.0 : 0.0);
-      gl.uniform1f(gl.getUniformLocation(activeProg, "u_energy"), 0.45);
-      gl.uniform2f(gl.getUniformLocation(activeProg, "u_pointer"), 0.5, 0.5);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    };
-
-    const sync = () => {
-      if (disposed) return;
-      if (isThemeActive() && !hostHasLiveWebGL()) {
-        if (!activeCanvas) {
-          startMs = performance.now();
-          lastDraw = 0;
-          mountCanvas();
-          if (activeCanvas) rafId = requestAnimationFrame(loop);
-        }
-      } else if (activeCanvas) {
-        unmountCanvas();
-      }
-    };
-
-    const timer = window.setInterval(sync, 1500);
-    const observer = new MutationObserver(() => sync());
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-ui-theme", "data-ui-ambient-scene", "class"]
-    });
-    window.addEventListener("resize", sync, { passive: true });
-    sync();
-
-    ctx.onDispose(() => {
-      disposed = true;
-      window.clearInterval(timer);
-      observer.disconnect();
-      window.removeEventListener("resize", sync);
-      unmountCanvas();
-    });
-  }
-});`
+    clientTsx: DECLARATIVE_THEME_CLIENT
   },
   {
     manifest: {
@@ -940,7 +767,7 @@ export default defineClientPlugin({
       id: "official.cyber-megacity-3d",
       name: "赛博深城 2049 · 真 3D 摩天峡谷",
       enName: "Cyber Megacity 3D Theme",
-      version: "1.0.0",
+      version: "1.0.1",
       kind: "theme",
       author: "Omni Core Team",
       description:
@@ -1017,17 +844,7 @@ export default defineClientPlugin({
         previewPreset: "workspace-chat"
       }
     },
-    clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
-
-export default defineClientPlugin({
-  activate(ctx) {
-    const themeSvc = ctx.optional("omni.theme");
-    if (themeSvc && ctx.manifest.contributes.themes[0]) {
-      themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
-      themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
-    }
-  }
-});`
+    clientTsx: DECLARATIVE_THEME_CLIENT
   },
   {
     manifest: {
@@ -1035,7 +852,7 @@ export default defineClientPlugin({
       id: "official.alpine-cathedral-3d",
       name: "雪峰云海 · 真 3D 高原圣殿主题",
       enName: "Alpine Cathedral 3D Theme",
-      version: "1.0.0",
+      version: "1.0.1",
       kind: "theme",
       author: "Omni Core Team",
       description:
@@ -1112,17 +929,7 @@ export default defineClientPlugin({
         previewPreset: "workspace-chat"
       }
     },
-    clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
-
-export default defineClientPlugin({
-  activate(ctx) {
-    const themeSvc = ctx.optional("omni.theme");
-    if (themeSvc && ctx.manifest.contributes.themes[0]) {
-      themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
-      themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
-    }
-  }
-});`
+    clientTsx: DECLARATIVE_THEME_CLIENT
   },
   {
     manifest: {
@@ -1130,7 +937,7 @@ export default defineClientPlugin({
       id: "official.kyoto-editorial-suite",
       name: "京都纸本 · 静谧出版物主题包",
       enName: "Kyoto Editorial Theme",
-      version: "1.0.0",
+      version: "1.0.1",
       kind: "theme",
       author: "Omni Core Team",
       description:
@@ -1196,17 +1003,7 @@ export default defineClientPlugin({
         previewPreset: "workspace-chat"
       }
     },
-    clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
-
-export default defineClientPlugin({
-  activate(ctx) {
-    const themeSvc = ctx.optional("omni.theme");
-    if (themeSvc && ctx.manifest.contributes.themes[0]) {
-      themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
-      themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
-    }
-  }
-});`
+    clientTsx: DECLARATIVE_THEME_CLIENT
   }
 ];
 

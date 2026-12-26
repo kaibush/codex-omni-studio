@@ -1,8 +1,10 @@
 import {
-  OFFICIAL_3D_SHADERS_CATALOG,
   type OmniMarketplacePackageSummary,
   type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
+import {
+  OFFICIAL_3D_SHADERS_CATALOG
+} from "@codex-omni/plugin-sdk/studio";
 import {
   AlertTriangle,
   ArrowUpRight,

@@ -40,3 +40,22 @@ describe("@omni-studio/packager", () => {
     ).toThrow(/Unsafe/);
   });
 });
+
+it("embeds both offline frames only when the shipped GLSL still matches", async () => {
+  const { FRAG_3D_GLACIER_RECON } = await import("@codex-omni/plugin-sdk/studio");
+  const { archiveBuffer } = buildOmniPackage({
+    manifest: {
+      schemaVersion: 3, id: "demo.glacier", name: "Glacier", version: "1.0.0",
+      kind: "theme", author: "studio", description: "Offline scene",
+      contributes: { shaders: [{ id: "scene", name: "Scene", fragmentShader: FRAG_3D_GLACIER_RECON.trim() }] }
+    }, files: {}
+  });
+  const { manifest, files } = unpackOmniPackage(archiveBuffer);
+  const shader = manifest.contributes.shaders[0]!;
+  expect(shader.posters).toBeDefined();
+  for (const path of Object.values(shader.posters!)) {
+    expect(Buffer.from(files[path]!.content, "base64").toString("ascii", 8, 12)).toBe("WEBP");
+  }
+  shader.fragmentShader += "\n// edited";
+  expect(buildOmniPackage({ manifest, files: {} }).bundle.manifest.contributes.shaders[0]?.posters).toBeUndefined();
+});

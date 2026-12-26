@@ -1418,6 +1418,9 @@ void main() {
 }`;
 
 const FRAG_MATRIX_RAIN = `${GLSL_COMMON}
+float hash12(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
 void main() {
   vec2 uv = v_uv;
   float cols = 38.0;

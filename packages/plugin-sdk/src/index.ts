@@ -4,6 +4,3 @@ export * from "./regions.js";
 export * from "./manifest.js";
 export * from "./services.js";
 export * from "./kernel.js";
-export * from "./shaders-3d.js";
-export * from "./all-36-themes.js";
-export * from "./all-26-shaders.js";

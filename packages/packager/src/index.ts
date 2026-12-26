@@ -9,6 +9,8 @@
  *   - `sha256`: deterministic content digest verified by Codex Omni Host on import
  */
 
+import { readFileSync } from "node:fs";
+import { BAKED_SCENES, hashShader } from "@codex-omni/plugin-sdk/studio";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
@@ -72,7 +74,21 @@ export function buildOmniPackage(input: {
   if (!check.ok) {
     throw new Error(`Manifest validation failed: ${check.error}`);
   }
-  const entries = Object.entries(input.files);
+  const files = { ...input.files };
+  // Only embed matching renders, never reuse the previous poster after a GLSL edit.
+  for (const shader of check.manifest.contributes.shaders) {
+    if (!shader.fragmentShader) continue;
+    const key = hashShader(shader.fragmentShader);
+    if (shader.posters?.light.startsWith("assets/scenes/")) delete shader.posters;
+    if (!BAKED_SCENES.has(key) || shader.posters) continue;
+    const posters = { light: `assets/scenes/${key}-0.webp`, dark: `assets/scenes/${key}-1.webp` };
+    for (const name of Object.values(posters)) {
+      const url = new URL(`../artwork/${name.slice(7)}`, import.meta.url);
+      files[name] = { encoding: "base64", content: readFileSync(url).toString("base64") };
+    }
+    shader.posters = posters;
+  }
+  const entries = Object.entries(files);
   if (entries.length > MAX_PACKAGE_FILES) {
     throw new Error(`Package exceeds maximum file count (${MAX_PACKAGE_FILES})`);
   }
@@ -84,10 +100,14 @@ export function buildOmniPackage(input: {
       content: entry.content
     };
   }
-  const sha256 = computeBundleSha256(check.manifest, cleanFiles);
+  // Asset enrichment can change insertion order. Serialize exactly the SDK schema
+  // representation the host will reconstruct when it validates the archive.
+  const normalized = validateOmniPluginManifest(check.manifest);
+  if (!normalized.ok) throw new Error(normalized.error);
+  const sha256 = computeBundleSha256(normalized.manifest, cleanFiles);
   const bundle: OmniPackageBundle = {
     format: "omni-pkg-v1",
-    manifest: check.manifest,
+    manifest: normalized.manifest,
     files: cleanFiles,
     sha256,
     builtAt: new Date().toISOString()

@@ -1,13 +1,15 @@
 import {
+  OmniPluginManifestSchema,
+  type OmniPluginManifest
+} from "@codex-omni/plugin-sdk";
+import {
   ALL_26_AMBIENT_SCENES,
   ALL_26_FRAGMENT_SHADERS,
   ALL_26_SCENE_CATEGORIES,
   ALL_36_OMNI_THEMES,
   OMNI_THEME_CATEGORIES,
-  OmniPluginManifestSchema,
-  type OmniBuiltinThemePreset,
-  type OmniPluginManifest
-} from "@codex-omni/plugin-sdk";
+  type OmniBuiltinThemePreset
+} from "@codex-omni/plugin-sdk/studio";
 import {
   Code2,
   Cpu,
@@ -148,7 +150,7 @@ const DEFAULT_HEADER_WIDGETS: Record<HeaderWidgetId, boolean> = {
   "theme-studio": true
 };
 
-function configFromBuiltinTheme(theme: OmniBuiltinThemePreset): FullAppearanceConfig {
+export function configFromBuiltinTheme(theme: OmniBuiltinThemePreset): FullAppearanceConfig {
   return {
     id: `theme.${theme.id}-remix`,
     baseThemeId: theme.id,
@@ -204,7 +206,7 @@ function configFromBuiltinTheme(theme: OmniBuiltinThemePreset): FullAppearanceCo
 const OPACITY_MAP = { subtle: 0.16, soft: 0.28, balanced: 0.45, vivid: 0.68 } as const;
 const BLUR_MAP = { none: 0, soft: 6, deep: 14 } as const;
 
-function buildFullThemeArtifacts(cfg: FullAppearanceConfig, baseTheme: OmniBuiltinThemePreset): {
+export function buildFullThemeArtifacts(cfg: FullAppearanceConfig, baseTheme: OmniBuiltinThemePreset): {
   manifest: OmniPluginManifest;
   styleCss: string;
   shaderGlsl: string;
@@ -217,9 +219,8 @@ function buildFullThemeArtifacts(cfg: FullAppearanceConfig, baseTheme: OmniBuilt
       ? ALL_26_FRAGMENT_SHADERS[effectiveSceneId] ?? ""
       : "";
   const matchedSceneMeta = ALL_26_AMBIENT_SCENES.find((s) => s.id === effectiveSceneId);
-  const customShaderId = shaderGlsl
-    ? `${cfg.id.replace(/[^a-z0-9-]/gi, "-")}-scene`
-    : undefined;
+  const themeId = cfg.id.replace(/[^a-z0-9-]/g, "-").slice(0, 34).replace(/-+$/, "");
+  const customShaderId = shaderGlsl ? `${themeId}-scene` : undefined;
 
   const layoutPayload = {
     layoutMode: cfg.layoutMode,
@@ -259,49 +260,11 @@ function buildFullThemeArtifacts(cfg: FullAppearanceConfig, baseTheme: OmniBuilt
     widgets: cfg.headerWidgets
   };
 
-  const styleCss = `:root {
-  --live-accent: ${cfg.accent};
-  --radius: ${cfg.radiusPx}px;
-}
-html.light {
-  --background: ${cfg.lightBg};
-  --card: ${cfg.lightSurface};
-  --foreground: ${cfg.lightInk};
-}
-html.dark {
-  --background: ${cfg.darkBg};
-  --card: ${cfg.darkSurface};
-  --foreground: ${cfg.darkInk};
-}`;
-
+  // These are defaults, not user preferences. The host handles selection and cleanup.
+  const styleCss = `html[data-ui-theme="${themeId}"] { --radius: ${cfg.radiusPx}px; }`;
   const clientTsx = `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
+export default defineClientPlugin({ activate() {} });`;
 
-const APPEARANCE_LAYOUT = ${JSON.stringify(layoutPayload, null, 2)};
-const APPEARANCE_HEADER = ${JSON.stringify(headerPayload, null, 2)};
-
-export default defineClientPlugin({
-  activate(ctx) {
-    const themeSvc = ctx.optional("omni.theme");
-    if (themeSvc && ctx.manifest.contributes.themes[0]) {
-      themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
-      themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
-    }
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("omni:plugin-apply-appearance", {
-          detail: {
-            pluginId: ctx.pluginId,
-            layout: APPEARANCE_LAYOUT,
-            header: APPEARANCE_HEADER
-          }
-        })
-      );
-    }
-  }
-});
-`;
-
-  const themeId = cfg.id.replace(/[^a-z0-9-]/gi, "-").slice(0, 34);
   const resolvedLayoutMode =
     cfg.layoutMode === "theme-auto" ? baseTheme.layoutMode : cfg.layoutMode;
   const resolvedChatStyle =
@@ -338,11 +301,21 @@ export default defineClientPlugin({
           badge: matchedSceneMeta?.is3D ? "3D GLSL" : "STUDIO",
           layoutMode: resolvedLayoutMode,
           chatStyle: resolvedChatStyle,
+          homeStyle: cfg.homeStyle === "theme-auto" ? baseTheme.homeStyle : cfg.homeStyle,
+          emptyStageStyle: cfg.emptyStageStyle === "theme-auto" ? baseTheme.emptyStageStyle : cfg.emptyStageStyle,
+          loginStyle: cfg.loginStyle === "theme-auto" ? baseTheme.loginStyle : cfg.loginStyle,
+          headerPreset: cfg.headerPreset === "theme-auto" ? baseTheme.headerPreset : cfg.headerPreset,
+          layoutConfig: {
+            ...baseTheme.layoutConfig,
+            ...Object.fromEntries(Object.entries(layoutPayload).filter(([, value]) => value !== "theme-auto"))
+          },
+          headerConfig: headerPayload,
           scene: customShaderId ?? (effectiveSceneId || "none"),
           themeColorLight: cfg.lightBg,
           themeColorDark: cfg.darkBg,
           preview: {
             ...baseTheme.preview,
+            isDarkBias: true,
             canvas: cfg.darkBg,
             surface: cfg.darkSurface,
             accent: cfg.accent,
@@ -479,7 +452,15 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
     });
   }, [sceneCat, sceneQuery]);
 
-  const artifacts = useMemo(() => buildFullThemeArtifacts(cfg, baseTheme), [cfg, baseTheme]);
+  const draft = useMemo(() => {
+    try {
+      if (cfg.id === "studio" || cfg.id.startsWith("@")) throw new Error();
+      return buildFullThemeArtifacts(cfg, baseTheme);
+    } catch {
+      // Empty fields and partially typed IDs are normal while editing.
+      return null;
+    }
+  }, [cfg, baseTheme]);
 
   const effectiveSceneId =
     cfg.ambientScene === "theme-auto" ? baseTheme.scene : cfg.ambientScene;
@@ -551,14 +532,15 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
   };
 
   const handlePublish = async () => {
+    if (!draft) return;
     setPublishing(true);
     try {
       await onPublishTheme({
-        manifest: artifacts.manifest,
-        clientTsx: artifacts.clientTsx,
+        manifest: draft.manifest,
+        clientTsx: draft.clientTsx,
         serverTs: "",
-        shaderGlsl: artifacts.shaderGlsl,
-        styleCss: artifacts.styleCss
+        shaderGlsl: draft.shaderGlsl,
+        styleCss: draft.styleCss
       });
     } finally {
       setPublishing(false);
@@ -734,6 +716,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                   />
                 </label>
               </div>
+              {!draft && <p role="alert">请检查主题名称和包 ID。名称为 1–40 个字符，包 ID 请使用小写字母开头的分段，如 theme.my-studio。</p>}
               <div className="ts-color-grid">
                 <label className="ts-color-cell">
                   <span>主强调色</span>
@@ -1507,6 +1490,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                 glslSource={activeShaderSrc}
                 isDark={previewPolarity === "dark"}
                 forceLive={previewLive}
+                lowPower={cfg.localRenderMode === "low"}
                 className={`ts-bg-shader intensity-${cfg.sceneIntensity}`}
               />
             ) : null}
@@ -1632,7 +1616,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
           <div className="ts-action-bar">
             <button
               type="button"
-              disabled={publishing}
+              disabled={publishing || !draft}
               onClick={() => void handlePublish()}
               className="btn-macos-primary"
             >
@@ -1641,12 +1625,13 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             </button>
             <button
               type="button"
-              onClick={() =>
+              disabled={!draft}
+              onClick={() => draft &&
                 void onOpenInIde({
-                  manifest: artifacts.manifest,
-                  clientTsx: artifacts.clientTsx,
-                  shaderGlsl: artifacts.shaderGlsl,
-                  styleCss: artifacts.styleCss
+                  manifest: draft.manifest,
+                  clientTsx: draft.clientTsx,
+                  shaderGlsl: draft.shaderGlsl,
+                  styleCss: draft.styleCss
                 })
               }
               className="btn-glass-soft"

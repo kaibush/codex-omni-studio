@@ -9,9 +9,7 @@
  */
 
 import {
-  ALL_26_FRAGMENT_SHADERS,
   defineOmniPlugin,
-  GLSL_3D_COMMON,
   OmniKernel,
   OmniServices,
   validateOmniPluginManifest,
@@ -22,6 +20,9 @@ import {
   type OmniThemeContribution,
   type OmniWorkbenchViewSpec
 } from "@codex-omni/plugin-sdk";
+import {
+  ALL_26_FRAGMENT_SHADERS
+} from "@codex-omni/plugin-sdk/studio";
 import {
   Activity,
   AlertTriangle,
@@ -50,167 +51,16 @@ import {
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { loadCompiledClientPluginModule } from "./runtime-loader";
-import { defaultLiveAnimation, isSoftwareWebGL } from "./SpecimenStage";
+import { defaultLiveAnimation, SpecimenShaderCanvas } from "./SpecimenStage";
 
-const STUDIO_VERT_SRC = `
-attribute vec2 a_pos;
-varying vec2 v_uv;
-void main() {
-  v_uv = a_pos * 0.5 + 0.5;
-  gl_Position = vec4(a_pos, 0.0, 1.0);
-}
-`;
-
-function ShaderPreviewLayer({
-  glslSource,
-  isDark,
-  live,
-  onCompileError
-}: {
-  glslSource: string;
-  isDark: boolean;
-  live: boolean;
-  onCompileError: (err: string | null) => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !glslSource.trim()) {
-      onCompileError(null);
-      return;
-    }
-    const gl = canvas.getContext("webgl", {
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: false,
-      preserveDrawingBuffer: false
-    });
-    if (!gl) return;
-
-    const handleContextLost = (e: Event) => {
-      e.preventDefault();
-    };
-    canvas.addEventListener("webglcontextlost", handleContextLost, false);
-
-    const raw = glslSource.trim();
-    const hasHeader =
-      /uniform\s+float\s+u_time\b/.test(raw) ||
-      /precision\s+(lowp|mediump|highp)\s+float/.test(raw);
-    const fragSrc = hasHeader ? raw : `${GLSL_3D_COMMON}\n${raw}`;
-
-    const vs = gl.createShader(gl.VERTEX_SHADER);
-    const fs = gl.createShader(gl.FRAGMENT_SHADER);
-    if (!vs || !fs) return;
-    gl.shaderSource(vs, STUDIO_VERT_SRC);
-    gl.compileShader(vs);
-    gl.shaderSource(fs, fragSrc);
-    gl.compileShader(fs);
-    if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-      const log = gl.getShaderInfoLog(fs) || "GLSL compile error";
-      onCompileError(`GLSL 编译失败: ${log.trim()}`);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
-      return;
-    }
-    const prog = gl.createProgram();
-    if (!prog) return;
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      onCompileError(`GLSL 链接失败: ${gl.getProgramInfoLog(prog) ?? ""}`);
-      gl.deleteProgram(prog);
-      return;
-    }
-    onCompileError(null);
-
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.useProgram(prog);
-    const aPos = gl.getAttribLocation(prog, "a_pos");
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
-    const uRes = gl.getUniformLocation(prog, "u_resolution");
-    const uTime = gl.getUniformLocation(prog, "u_time");
-    const uDark = gl.getUniformLocation(prog, "u_dark");
-    const uEnergy = gl.getUniformLocation(prog, "u_energy");
-    const uPtr = gl.getUniformLocation(prog, "u_pointer");
-
-    const isSoftGl = typeof window !== "undefined" && isSoftwareWebGL();
-    const shouldAnimate = live;
-
-    let disposed = false;
-    let rafId = 0;
-    let lastDraw = 0;
-    const startMs = performance.now();
-    const targetPtr = { x: 0.5, y: 0.5 };
-    const smoothPtr = { x: 0.5, y: 0.5 };
-    const parentEl = canvas.parentElement;
-    const onPointerMove = (e: PointerEvent) => {
-      const rect = parentEl?.getBoundingClientRect();
-      if (!rect || rect.width < 10 || rect.height < 10) return;
-      targetPtr.x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      targetPtr.y = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
-    };
-    const onPointerLeave = () => {
-      targetPtr.x = 0.5;
-      targetPtr.y = 0.5;
-    };
-    parentEl?.addEventListener("pointermove", onPointerMove, { passive: true });
-    parentEl?.addEventListener("pointerleave", onPointerLeave, { passive: true });
-    // Cap software-rendered live preview gently at 12fps so cloud desktops stay responsive
-    const minIntervalMs = isSoftGl ? 1000 / 12 : 1000 / 24;
-    const render = (now = performance.now()) => {
-      if (disposed || gl.isContextLost()) return;
-      if (shouldAnimate) {
-        rafId = window.requestAnimationFrame(render);
-        if (document.hidden) return;
-        if (now - lastDraw < minIntervalMs && lastDraw !== 0) return;
-      }
-      lastDraw = now;
-      smoothPtr.x += (targetPtr.x - smoothPtr.x) * 0.08;
-      smoothPtr.y += (targetPtr.y - smoothPtr.y) * 0.08;
-      const cssW = canvas.clientWidth || 360;
-      const cssH = canvas.clientHeight || 260;
-      const isNarrow = cssW < 620;
-      const scale = isSoftGl ? (isNarrow ? 0.8 : 0.62) : 0.85;
-      const maxW = isSoftGl ? 640 : isNarrow ? 640 : 960;
-      const maxH = isSoftGl ? 960 : isNarrow ? 1100 : 640;
-      const w = Math.max(220, Math.min(maxW, Math.round(cssW * scale)));
-      const h = Math.max(180, Math.min(maxH, Math.round(cssH * scale)));
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-      }
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform2f(uRes, canvas.width, canvas.height);
-      gl.uniform1f(uTime, shouldAnimate ? (now - startMs) * 0.001 + 4.2 : 4.2);
-      gl.uniform1f(uDark, isDark ? 1.0 : 0.0);
-      gl.uniform1f(uEnergy, 0.45);
-      gl.uniform2f(uPtr, smoothPtr.x, smoothPtr.y);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    };
-    render();
-
-    return () => {
-      disposed = true;
-      window.cancelAnimationFrame(rafId);
-      canvas.removeEventListener("webglcontextlost", handleContextLost);
-      parentEl?.removeEventListener("pointermove", onPointerMove);
-      parentEl?.removeEventListener("pointerleave", onPointerLeave);
-      gl.deleteBuffer(buf);
-      gl.deleteProgram(prog);
-    };
-  }, [glslSource, isDark, live, onCompileError]);
-
-  return <canvas ref={canvasRef} className="sim-shader-canvas" aria-hidden="true" />;
+class PreviewBoundary extends React.Component<{
+  children: React.ReactNode;
+  onFault: (error: Error) => void;
+}, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: Error) { this.props.onFault(error); }
+  render() { return this.state.failed ? null : this.props.children; }
 }
 
 interface SimulatorProps {
@@ -394,18 +244,32 @@ export function LiveKernelSimulator({
     }
   ]);
 
-  // Boot a fresh OmniKernel whenever simulated data, plugin code, or enabled toggle changes
+  const model = useRef({ sessions, activeProjectId, activeSessionId });
+  model.current = { sessions, activeProjectId, activeSessionId };
+  const listeners = useRef(new Set<() => void>());
+  useEffect(() => {
+    for (const notify of listeners.current) notify();
+  }, [sessions, activeProjectId, activeSessionId]);
+
+  // Navigation updates service subscribers without remounting stateful plugin components.
   useEffect(() => {
     let cancelled = false;
     const nextKernel = new OmniKernel({ enforcePermissions: true });
-    setRuntimeError(null);
+    setKernel(null);
+    setShaderError(null);
+    if (pluginEnabled) setRuntimeError(null);
+    setPureScene(false);
+    const subscribe = (listener: () => void) => {
+      listeners.current.add(listener);
+      return () => { listeners.current.delete(listener); };
+    };
     setCustomTheme(null);
 
     const boot = async () => {
       // 1. Provide real interactive IoC Services
       nextKernel.provideCoreService(OmniServices.Projects, {
         list: () => projects,
-        getActive: () => projects.find((p) => p.id === activeProjectId) ?? projects[0] ?? null,
+        getActive: () => projects.find((p) => p.id === model.current.activeProjectId) ?? projects[0] ?? null,
         create: async ({ name, path }) => ({
           id: `proj-${Date.now()}`,
           name,
@@ -414,12 +278,12 @@ export function LiveKernelSimulator({
         }),
         remove: async () => {},
         updatePath: async () => {},
-        subscribe: () => () => {}
+        subscribe
       });
 
       nextKernel.provideCoreService(OmniServices.JobsSessions, {
-        listByProject: (pid: string) => sessions.filter((s) => s.projectId === pid),
-        getActive: () => sessions.find((s) => s.id === activeSessionId) ?? null,
+        listByProject: (pid: string) => model.current.sessions.filter((s) => s.projectId === pid),
+        getActive: () => model.current.sessions.find((s) => s.id === model.current.activeSessionId) ?? null,
         create: async (pid: string, opts?: { title?: string }) => {
           const created: OmniSessionSummary = {
             id: `sess-${Date.now()}`,
@@ -439,18 +303,18 @@ export function LiveKernelSimulator({
         setArchived: async () => {},
         removeMany: async () => {},
         rewindToTurn: async () => {},
-        subscribe: () => () => {}
+        subscribe
       });
 
       nextKernel.provideCoreService(OmniServices.Router, {
-        currentPath: `/projects/${activeProjectId}/sessions/${activeSessionId}`,
-        activeProjectId,
-        activeSessionId,
+        get currentPath() { return `/projects/${model.current.activeProjectId}/sessions/${model.current.activeSessionId}`; },
+        get activeProjectId() { return model.current.activeProjectId; },
+        get activeSessionId() { return model.current.activeSessionId; },
         navigate: () => {},
         openHome: () => {},
         openProject: (pid: string) => {
           setActiveProjectId(pid);
-          const first = sessions.find((s) => s.projectId === pid);
+          const first = model.current.sessions.find((s) => s.projectId === pid);
           if (first) setActiveSessionId(first.id);
         },
         openSession: (pid: string, sid: string) => {
@@ -458,11 +322,11 @@ export function LiveKernelSimulator({
           setActiveSessionId(sid);
         },
         openSettings: () => {},
-        subscribe: () => () => {}
+        subscribe
       });
 
       nextKernel.provideCoreService(OmniServices.Theme, {
-        resolvedPolarity: isDarkRef.current ? "dark" : "light",
+        get resolvedPolarity(): "dark" | "light" { return isDarkRef.current ? "dark" : "light"; },
         activeThemeId: "studio",
         setActiveTheme: () => {},
         registerTheme: (t: OmniThemeContribution) => {
@@ -503,20 +367,20 @@ export function LiveKernelSimulator({
                       <button
                         type="button"
                         onClick={() => setActiveProjectId(proj.id)}
-                        className={`sim-proj-row ${proj.id === activeProjectId ? "active" : ""}`}
+                        className={`sim-proj-row ${proj.id === model.current.activeProjectId ? "active" : ""}`}
                       >
                         <Folder size={13} aria-hidden="true" />
                         <span>{proj.name}</span>
                       </button>
-                      {proj.id === activeProjectId
-                        ? sessions
+                      {proj.id === model.current.activeProjectId
+                        ? model.current.sessions
                             .filter((s) => s.projectId === proj.id)
                             .map((s) => (
                               <button
                                 key={s.id}
                                 type="button"
                                 onClick={() => setActiveSessionId(s.id)}
-                                className={`sim-sess-row ${s.id === activeSessionId ? "active" : ""}`}
+                                className={`sim-sess-row ${s.id === model.current.activeSessionId ? "active" : ""}`}
                               >
                                 <span className="sim-sess-title">{s.title}</span>
                                 {s.isRunning ? <span className="sim-dot" aria-label="运行中" /> : null}
@@ -577,56 +441,40 @@ export function LiveKernelSimulator({
           })
       });
 
-      // 3. Hot-mount external Marketplace / Studio plugin
-      if (pluginEnabled && compiledClientMjs.trim()) {
-        try {
-          const clientDef = await loadCompiledClientPluginModule(compiledClientMjs);
-          nextKernel.registerPlugin({
-            manifest,
-            enabled: true,
-            loader: () => clientDef
-          });
-        } catch (err) {
-          if (!cancelled) {
-            setRuntimeError(err instanceof Error ? err.message : String(err));
-          }
-        }
-      }
-
-      await nextKernel.start();
-      if (!cancelled) {
-        setKernel((prev) => {
-          if (prev && prev !== nextKernel) void prev.dispose();
-          return nextKernel;
+      if (pluginEnabled) {
+        nextKernel.registerPlugin({
+          manifest,
+          loader: () => compiledClientMjs.trim()
+            ? loadCompiledClientPluginModule(compiledClientMjs)
+            : { activate() {} }
         });
-        setTick((v) => v + 1);
-      } else {
-        await nextKernel.dispose();
+      }
+      await nextKernel.start();
+      for (const region of ["shell.sidebar", "shell.composer", "shell.statusbar"]) {
+        if (cancelled) return;
+        await nextKernel.triggerActivationEvent(`onRegion:${region}`);
+      }
+      if (!cancelled) {
+        const plugin = nextKernel.listPlugins().find(p => p.id === manifest.id);
+        if (plugin?.lastError) setRuntimeError(plugin.lastError);
+        else if (plugin?.state === "registered") {
+          const missing = manifest.inject.filter(id => !nextKernel.getOptionalService(id));
+          if (missing.length) setRuntimeError(`缺少服务：${missing.join("、")}`);
+        }
+        setKernel(nextKernel);
       }
     };
 
-    const unsub = nextKernel.subscribe(() => {
-      if (!cancelled) setTick((v) => v + 1);
+    const unsub = nextKernel.regions.subscribe(() => {
+      if (!cancelled) setTick(v => v + 1);
     });
-    void boot();
-
+    void boot().catch(err => { if (!cancelled) setRuntimeError(String(err)); });
     return () => {
       cancelled = true;
       unsub();
+      void nextKernel.dispose();
     };
-  }, [manifest, compiledClientMjs, pluginEnabled, activeProjectId, activeSessionId, sessions, projects]);
-
-  // Dispose active kernel only when simulator unmounts
-  const kernelRef = useRef<OmniKernel | null>(null);
-  kernelRef.current = kernel;
-  useEffect(() => {
-    return () => {
-      if (kernelRef.current) {
-        void kernelRef.current.dispose();
-        kernelRef.current = null;
-      }
-    };
-  }, []);
+  }, [manifest, compiledClientMjs, pluginEnabled, projects]);
 
   // Auto-select plugin custom workbench tab when plugin contributes one
   useEffect(() => {
@@ -642,7 +490,7 @@ export function LiveKernelSimulator({
   // Inject plugin styleCss cleanly scoped to the simulator host frame
   useEffect(() => {
     const container = hostFrameRef.current;
-    const css = pluginEnabled ? (styleCss ?? "").trim() : "";
+    const css = pluginEnabled && !runtimeError ? (styleCss ?? "").trim() : "";
     if (!container || !css) return;
 
     const styleEl = document.createElement("style");
@@ -654,15 +502,15 @@ export function LiveKernelSimulator({
     return () => {
       styleEl.remove();
     };
-  }, [manifest.id, pluginEnabled, styleCss]);
+  }, [manifest.id, pluginEnabled, styleCss, runtimeError]);
 
   void tick;
   const scopeClass = `sim-scope-${manifest.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   // Fallback to declarative `manifest.contributes.themes[0]` so official theme packages render faithfully!
-  const effectiveTheme = pluginEnabled ? (customTheme ?? declarativeTheme) : null;
+  const effectiveTheme = pluginEnabled && !runtimeError ? (customTheme ?? declarativeTheme) : null;
   const themePreview = effectiveTheme?.preview ?? null;
   const themeSceneId = effectiveTheme?.scene ?? "";
-  const effectiveShaderGlsl =
+  const effectiveShaderGlsl = runtimeError ? "" :
     (shaderGlsl ?? "").trim() ||
     manifest.contributes.shaders?.[0]?.fragmentShader?.trim() ||
     (themeSceneId && themeSceneId !== "none" ? (ALL_26_FRAGMENT_SHADERS[themeSceneId] ?? "") : "");
@@ -882,6 +730,11 @@ export function LiveKernelSimulator({
       ) : null}
 
       {/* Simulated 1:1 Codex Omni Host Frame */}
+      <PreviewBoundary key={`${manifest.id}:${pluginEnabled}`} onFault={(error) => {
+        setRuntimeError(error.message);
+        setKernel(null);
+        setPluginEnabled(false);
+      }}>
       <div className={`sim-stage-well ${viewport === "mobile" ? "is-mobile-well" : ""}`}>
         <div
           ref={hostFrameRef}
@@ -893,10 +746,13 @@ export function LiveKernelSimulator({
           style={simStyleVars}
         >
           {pluginEnabled && effectiveShaderGlsl ? (
-            <ShaderPreviewLayer
+            <SpecimenShaderCanvas
+              className="sim-shader-canvas"
+              trackPointer
+              highRes
               glslSource={effectiveShaderGlsl}
               isDark={isDark}
-              live={liveAnim}
+              forceLive={liveAnim}
               onCompileError={setShaderError}
             />
           ) : null}
@@ -1432,6 +1288,7 @@ export function LiveKernelSimulator({
           ) : null}
         </div>
       </div>
+      </PreviewBoundary>
     </div>
   );
 }
