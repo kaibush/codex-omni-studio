@@ -2448,6 +2448,7 @@
   display: flex;
   flex-direction: column;
   min-height: 490px;
+  container-type: inline-size;
 }
 
 .sim-host-frame.sim-mobile-frame {
@@ -2492,6 +2493,18 @@
 
 .sim-body-grid.sim-grid-desktop {
   grid-template-columns: 215px minmax(0, 1fr) 245px;
+}
+
+@container (max-width: 780px) {
+  .sim-body-grid.sim-grid-desktop {
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+  .sim-body-grid.sim-grid-desktop .sim-col-workbench {
+    grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid var(--sim-border);
+    max-height: 170px;
+  }
 }
 
 .sim-body-grid.sim-grid-mobile {
@@ -2999,6 +3012,7 @@
   .mini-idx-row,
   .toy-dot-btn {
     min-height: 44px;
+    min-width: 44px;
   }
 
   .exhibition-wall-grid {
