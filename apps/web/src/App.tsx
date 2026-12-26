@@ -804,49 +804,6 @@ export function App() {
             </section>
           ) : null}
 
-          {/* Live Kernel Preview Drawer */}
-          {previewPkg ? (
-            <section className="live-drawer" aria-label="实时微内核沙箱预览">
-              <div className="drawer-head">
-                <div className="drawer-title-group">
-                  <span className="specimen-index accent">LIVE SANDBOX ACTIVE</span>
-                  <h3>{previewPkg.pkg.name}</h3>
-                  <span className="drawer-meta">
-                    <code>{previewPkg.pkg.id}</code> · v{previewPkg.pkg.version}
-                  </span>
-                </div>
-                <div className="drawer-actions">
-                  <button
-                    type="button"
-                    onClick={() => void handleForkFromMarketplace(previewPkg.pkg)}
-                    className="btn-outline-ink"
-                  >
-                    <GitFork size={15} />
-                    <span>二开</span>
-                  </button>
-                  <a href={toRelativeUrl(previewPkg.pkg.downloadUrl)} className="btn-solid-primary">
-                    <Download size={15} />
-                    <span>下载 .omni-pkg</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPkg(null)}
-                    className="btn-icon-close"
-                    aria-label="关闭沙箱预览"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-              </div>
-              <LiveKernelSimulator
-                manifest={previewPkg.pkg.manifest}
-                compiledClientMjs={previewPkg.clientMjs}
-                styleCss={previewPkg.styleCss}
-                shaderGlsl={previewPkg.shaderGlsl}
-              />
-            </section>
-          ) : null}
-
           {/* Modular Specimen Grid */}
           <section className="catalog-section" aria-label="扩展包目录">
             <div className="section-rule-head">
@@ -1221,6 +1178,7 @@ export function App() {
                   compiledClientMjs={compiledMjs}
                   styleCss={activeWs.styleCss}
                   shaderGlsl={activeWs.shaderGlsl}
+                  initialDark={polarity === "dark"}
                   onSelectRegionForXRay={(regionId) => {
                     showToast(`已选中槽位 ${regionId}，可在工程栏一键插入代码`);
                   }}
@@ -1295,6 +1253,58 @@ export function App() {
             </article>
           </div>
         </main>
+      ) : null}
+
+      {/* Live Sandbox Preview Modal (opens right in front of the user, zero scrolling!) */}
+      {previewPkg ? (
+        <div
+          className="modal-backdrop sandbox-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`实时预览 ${previewPkg.pkg.name}`}
+          onClick={() => setPreviewPkg(null)}
+        >
+          <div className="sandbox-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-head">
+              <div className="drawer-title-group">
+                <span className="specimen-index accent">LIVE SANDBOX ACTIVE</span>
+                <h3>{previewPkg.pkg.name}</h3>
+                <span className="drawer-meta">
+                  <code>{previewPkg.pkg.id}</code> · v{previewPkg.pkg.version}
+                </span>
+              </div>
+              <div className="drawer-actions">
+                <button
+                  type="button"
+                  onClick={() => void handleForkFromMarketplace(previewPkg.pkg)}
+                  className="btn-outline-ink sm"
+                >
+                  <GitFork size={14} />
+                  <span>二开</span>
+                </button>
+                <a href={toRelativeUrl(previewPkg.pkg.downloadUrl)} className="btn-solid-primary sm">
+                  <Download size={14} />
+                  <span>下载 .omni-pkg</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewPkg(null)}
+                  className="btn-icon-close"
+                  aria-label="关闭沙箱预览"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+            <LiveKernelSimulator
+              manifest={previewPkg.pkg.manifest}
+              compiledClientMjs={previewPkg.clientMjs}
+              styleCss={previewPkg.styleCss}
+              shaderGlsl={previewPkg.shaderGlsl}
+              initialDark={polarity === "dark"}
+            />
+          </div>
+        </div>
       ) : null}
 
       {/* Version History Modal */}
