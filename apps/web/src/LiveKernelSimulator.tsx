@@ -9,6 +9,7 @@
  */
 
 import {
+  ALL_26_FRAGMENT_SHADERS,
   defineOmniPlugin,
   GLSL_3D_COMMON,
   OmniKernel,
@@ -27,6 +28,8 @@ import {
   FileCode2,
   Folder,
   GitBranch,
+  Home,
+  MessageSquare,
   Monitor,
   Moon,
   Pause,
@@ -191,6 +194,31 @@ interface SimulatorProps {
   onSelectRegionForXRay?: ((regionId: string) => void) | undefined;
 }
 
+function pickContrastInk(hexOrColor: string | undefined): string {
+  if (!hexOrColor) return "#ffffff";
+  const m = hexOrColor.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return "#ffffff";
+  const raw = m[1]!;
+  const hex = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.62 ? "#111215" : "#ffffff";
+}
+
+function isColorDark(hexOrColor: string | undefined): boolean | null {
+  if (!hexOrColor) return null;
+  const m = hexOrColor.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})/i);
+  if (!m) return null;
+  const raw = m[1]!;
+  const hex = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5;
+}
+
 export function LiveKernelSimulator({
   manifest,
   compiledClientMjs,
@@ -199,10 +227,17 @@ export function LiveKernelSimulator({
   initialDark = false,
   onSelectRegionForXRay
 }: SimulatorProps) {
+  const declarativeTheme = manifest.contributes.themes?.[0] ?? null;
+  const nativeThemeDark =
+    declarativeTheme?.preview?.isDarkBias ?? isColorDark(declarativeTheme?.preview?.canvas) ?? initialDark;
+
   const hostFrameRef = useRef<HTMLDivElement | null>(null);
-  const isDarkRef = useRef(initialDark);
+  const isDarkRef = useRef(declarativeTheme ? Boolean(nativeThemeDark) : initialDark);
   const [pluginEnabled, setPluginEnabled] = useState(true);
-  const [isDark, setIsDark] = useState(initialDark);
+  const [isDark, setIsDark] = useState<boolean>(() =>
+    declarativeTheme ? Boolean(nativeThemeDark) : initialDark
+  );
+  const [simSurface, setSimSurface] = useState<"workbench" | "home">("workbench");
   const [liveAnim, setLiveAnim] = useState<boolean>(() => defaultLiveAnimation());
   isDarkRef.current = isDark;
   const [viewport, setViewport] = useState<"desktop" | "mobile">(() =>
@@ -532,8 +567,14 @@ export function LiveKernelSimulator({
 
   void tick;
   const scopeClass = `sim-scope-${manifest.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  // Fallback to declarative `manifest.contributes.themes[0]` so official theme packages render faithfully!
+  const effectiveTheme = pluginEnabled ? (customTheme ?? declarativeTheme) : null;
+  const themePreview = effectiveTheme?.preview ?? null;
+  const themeSceneId = effectiveTheme?.scene ?? "";
   const effectiveShaderGlsl =
-    (shaderGlsl ?? "").trim() || manifest.contributes.shaders?.[0]?.fragmentShader?.trim() || "";
+    (shaderGlsl ?? "").trim() ||
+    manifest.contributes.shaders?.[0]?.fragmentShader?.trim() ||
+    (themeSceneId && themeSceneId !== "none" ? (ALL_26_FRAGMENT_SHADERS[themeSceneId] ?? "") : "");
   const hasShaders = Boolean(effectiveShaderGlsl);
 
   const sidebarDesc = kernel?.regions.resolveRegion("shell.sidebar");
@@ -546,9 +587,41 @@ export function LiveKernelSimulator({
   const ComposerComp = composerDesc?.component ?? null;
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
 
-  const themePreview = customTheme?.preview;
   const accentColor = themePreview?.accent ?? (isDark ? "#f4f4f5" : "#18181b");
+  const accentInk = pickContrastInk(accentColor);
   const sidebarOwner = sidebarDesc?.activeOwnerPluginId ?? "@omni-builtin/sidebar";
+
+  const layoutMode = effectiveTheme?.layoutMode ?? "left-rail";
+  const chatStyle = effectiveTheme?.chatStyle ?? "editorial";
+  const homeStyle = effectiveTheme?.homeStyle ?? "studio";
+
+  // Match theme preview tokens faithfully when polarity matches the theme's native bias;
+  // flip cleanly to themeColorDark / themeColorLight when the user toggles polarity manually.
+  const themeNativeIsDark = Boolean(themePreview?.isDarkBias ?? isColorDark(themePreview?.canvas));
+  const useNativeTokens = Boolean(themePreview) && isDark === themeNativeIsDark;
+
+  const simStyleVars = (
+    themePreview
+      ? {
+          "--sim-accent": accentColor,
+          "--sim-accent-ink": accentInk,
+          "--sim-accent-soft": themePreview.accentSoft ?? (isDark ? "rgba(255,255,255,0.12)" : "rgba(24,24,27,0.08)"),
+          ...(useNativeTokens
+            ? {
+                "--sim-bg": themePreview.canvas,
+                "--sim-surface": themePreview.surface,
+                "--sim-sidebar": themePreview.sidebar,
+                "--sim-surface-2": themePreview.accentSoft ?? themePreview.sidebar,
+                "--sim-ink": themePreview.text,
+                "--sim-muted": themePreview.text,
+                "--sim-border": themePreview.border
+              }
+            : isDark
+              ? { "--sim-bg": effectiveTheme?.themeColorDark ?? "#121316" }
+              : { "--sim-bg": effectiveTheme?.themeColorLight ?? "#ffffff" })
+        }
+      : { "--sim-accent": accentColor, "--sim-accent-ink": accentInk }
+  ) as unknown as React.CSSProperties;
 
   const xrayWrap = (regionId: string, owner: string | null, children: React.ReactNode) => (
     <div
@@ -581,6 +654,29 @@ export function LiveKernelSimulator({
       {/* Simulator Control Toolbar */}
       <div className="sim-toolbar">
         <div className="sim-toolbar-left">
+          <div className="sim-surface-switch" role="tablist" aria-label="预览视图切换">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={simSurface === "workbench"}
+              className={simSurface === "workbench" ? "active" : ""}
+              onClick={() => setSimSurface("workbench")}
+            >
+              <MessageSquare size={12} />
+              <span>工作台</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={simSurface === "home"}
+              className={simSurface === "home" ? "active" : ""}
+              onClick={() => setSimSurface("home")}
+            >
+              <Home size={12} />
+              <span>主页</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => setPluginEnabled((v) => !v)}
@@ -588,7 +684,7 @@ export function LiveKernelSimulator({
           >
             {pluginEnabled ? <Pause size={13} /> : <Play size={13} />}
             <span className="sim-lbl-full">
-              {pluginEnabled ? "插件已热挂载 · 点此对比原生" : "插件已挂起 · 当前为原生"}
+              {pluginEnabled ? "插件已挂载 · 对比原生" : "插件已挂起 · 原生态"}
             </span>
             <span className="sim-lbl-short">
               {pluginEnabled ? "插件态" : "原生态"}
@@ -600,7 +696,7 @@ export function LiveKernelSimulator({
             className={xray ? "active" : ""}
           >
             <Crosshair size={13} />
-            <span className="sim-lbl-full">区域透视</span>
+            <span className="sim-lbl-full">透视</span>
             <span className="sim-lbl-short">透视</span>
           </button>
         </div>
@@ -649,56 +745,138 @@ export function LiveKernelSimulator({
           ref={hostFrameRef}
           className={`sim-host-frame ${isDark ? "sim-dark" : "sim-light"} ${
             viewport === "mobile" ? "sim-mobile-frame" : "sim-desktop-frame"
-          } ${scopeClass}`}
-          style={
-            themePreview
-              ? ({
-                  "--sim-accent": accentColor,
-                  ...(isDark
-                    ? { "--sim-bg": themePreview.canvas }
-                    : customTheme?.themeColorLight
-                      ? { "--sim-bg": customTheme.themeColorLight }
-                      : {})
-                } as React.CSSProperties)
-              : ({ "--sim-accent": accentColor } as React.CSSProperties)
-          }
+          } sim-layout-${layoutMode} sim-chat-${chatStyle} sim-home-${homeStyle} ${scopeClass}`}
+          style={simStyleVars}
         >
-          {/* Mobile 390px Pane Switcher inside Phone Bezel */}
-          {viewport === "mobile" ? (
-            <div className="sim-mobile-bar" role="tablist" aria-label="手机沙箱面板切换">
-              <button
-                type="button"
-                className={mobileSimPane === "chat" ? "active" : ""}
-                onClick={() => setMobileSimPane("chat")}
-              >
-                对话区
-              </button>
-              <button
-                type="button"
-                className={mobileSimPane === "sidebar" ? "active" : ""}
-                onClick={() => setMobileSimPane("sidebar")}
-              >
-                侧边栏
-              </button>
-              <button
-                type="button"
-                className={mobileSimPane === "workbench" ? "active" : ""}
-                onClick={() => setMobileSimPane("workbench")}
-              >
-                工作台{customViews.length > 0 ? ` (${customViews.length})` : ""}
-              </button>
-            </div>
-          ) : null}
-
-          <div
-            className={`sim-body-grid ${viewport === "mobile" ? "sim-grid-mobile" : "sim-grid-desktop"}`}
-          >
-            {/* Region 1: Primary Sidebar */}
-            {showSidebar ? (
-              <div className="sim-col-sidebar">
-                {xrayWrap("shell.sidebar", sidebarOwner, SidebarComp ? <SidebarComp /> : null)}
+          {simSurface === "home" ? (
+            <div className="sim-home-stage">
+              {pluginEnabled && effectiveShaderGlsl ? (
+                <ShaderPreviewLayer
+                  glslSource={effectiveShaderGlsl}
+                  isDark={isDark}
+                  live={liveAnim}
+                  onCompileError={setShaderError}
+                />
+              ) : null}
+              <div className="sim-home-topbar">
+                <div className="sim-home-brand">
+                  <span className="sim-home-dot" />
+                  <strong>{effectiveTheme?.name ?? "Codex Omni"}</strong>
+                  <span className="sim-home-en">{effectiveTheme?.enName ?? "Swiss Studio"}</span>
+                </div>
+                <div className="sim-home-badges">
+                  {effectiveTheme?.badge ? (
+                    <span className="sim-home-badge">{effectiveTheme.badge}</span>
+                  ) : null}
+                  {effectiveTheme?.liveFxLabel ? (
+                    <span className="sim-home-fx">{effectiveTheme.liveFxLabel}</span>
+                  ) : null}
+                </div>
               </div>
-            ) : null}
+
+              <div className="sim-home-center">
+                <span className="sim-home-kicker">
+                  {effectiveTheme?.layoutHint ?? `${layoutMode} · ${chatStyle}`}
+                </span>
+                <h2 className="sim-home-title">
+                  {effectiveTheme?.name ?? "极简工作室"}
+                </h2>
+                <p className="sim-home-desc">
+                  {effectiveTheme?.description ?? "开启一个全新的编码、设计与多智能体协作对话。"}
+                </p>
+
+                <div className="sim-home-composer">
+                  <span>向 {effectiveTheme?.name ?? "Codex"} 发送任务，开始新对话...</span>
+                  <button
+                    type="button"
+                    className="sim-home-send"
+                    onClick={() => setSimSurface("workbench")}
+                  >
+                    <Send size={13} />
+                    <span>进入工作台</span>
+                  </button>
+                </div>
+
+                <div className="sim-home-projects">
+                  {projects.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="sim-home-proj-chip"
+                      onClick={() => {
+                        setActiveProjectId(p.id);
+                        setSimSurface("workbench");
+                      }}
+                    >
+                      <Folder size={13} />
+                      <span>{p.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="sim-home-foot">
+                <span>布局：{layoutMode}</span>
+                <span>首页：{homeStyle}</span>
+                <span>对话：{chatStyle}</span>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Mobile 390px Pane Switcher inside Phone Bezel */}
+              {viewport === "mobile" ? (
+                <div className="sim-mobile-bar" role="tablist" aria-label="手机沙箱面板切换">
+                  <button
+                    type="button"
+                    className={mobileSimPane === "chat" ? "active" : ""}
+                    onClick={() => setMobileSimPane("chat")}
+                  >
+                    对话区
+                  </button>
+                  <button
+                    type="button"
+                    className={mobileSimPane === "sidebar" ? "active" : ""}
+                    onClick={() => setMobileSimPane("sidebar")}
+                  >
+                    侧边栏
+                  </button>
+                  <button
+                    type="button"
+                    className={mobileSimPane === "workbench" ? "active" : ""}
+                    onClick={() => setMobileSimPane("workbench")}
+                  >
+                    工作台{customViews.length > 0 ? ` (${customViews.length})` : ""}
+                  </button>
+                </div>
+              ) : null}
+
+              {layoutMode === "topbar" && viewport === "desktop" ? (
+                <div className="sim-theme-topbar">
+                  <strong>{effectiveTheme?.name ?? manifest.name}</strong>
+                  <div className="sim-theme-topbar-tabs">
+                    {projects.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={p.id === activeProjectId ? "active" : ""}
+                        onClick={() => setActiveProjectId(p.id)}
+                      >
+                        {p.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <div
+                className={`sim-body-grid ${viewport === "mobile" ? "sim-grid-mobile" : "sim-grid-desktop"}`}
+              >
+                {/* Region 1: Primary Sidebar */}
+                {showSidebar && (viewport === "mobile" || (layoutMode !== "zen-focus" && layoutMode !== "topbar" && layoutMode !== "dock")) ? (
+                  <div className="sim-col-sidebar">
+                    {xrayWrap("shell.sidebar", sidebarOwner, SidebarComp ? <SidebarComp /> : null)}
+                  </div>
+                ) : null}
 
             {/* Region 2: Header + Chat Timeline + Composer */}
             {showMain ? (
@@ -767,7 +945,7 @@ export function LiveKernelSimulator({
             ) : null}
 
             {/* Region 3: Right LiveWorkbench */}
-            {showWorkbench ? (
+            {showWorkbench && (viewport === "mobile" || layoutMode !== "zen-focus" || customViews.length > 0) ? (
               <div className="sim-col-workbench">
                 {xrayWrap(
                   "shell.workbench",
@@ -870,6 +1048,8 @@ export function LiveKernelSimulator({
               </div>
             )}
           </footer>
+            </>
+          )}
         </div>
       </div>
     </div>

@@ -870,16 +870,25 @@ export function App() {
   const handleHotPushToHost = async () => {
     if (!activeWs) return;
     await handleSaveAndCompile();
-    const res = await fetch(`./api/workspaces/${encodeURIComponent(activeWs.id)}/dev-push`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ hostUrl, devToken })
-    });
-    const data = (await res.json()) as { ok: boolean; sha256?: string; error?: string };
-    if (data.ok) {
-      showToast(`已热推送至宿主 ${hostUrl} (SHA256: ${data.sha256?.slice(0, 10)})`);
-    } else {
-      showToast(`真机热推提示: ${data.error ?? "请确认宿主已开启热推接口"}`);
+    try {
+      const res = await fetch(`./api/workspaces/${encodeURIComponent(activeWs.id)}/dev-push`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ hostUrl, devToken })
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        sha256?: string;
+        error?: string;
+        message?: string;
+      };
+      if (res.ok && data.ok) {
+        showToast(`已热推送至宿主 ${hostUrl} (SHA256: ${data.sha256?.slice(0, 10)})`);
+      } else {
+        showToast(`热推失败：${data.error ?? data.message ?? `HTTP ${res.status}`}`);
+      }
+    } catch (err) {
+      showToast(`热推请求失败：${err instanceof Error ? err.message : "网络异常"}`);
     }
   };
 
@@ -1519,7 +1528,7 @@ export function App() {
                       type="password"
                       value={devToken}
                       onChange={(e) => setDevToken(e.target.value)}
-                      placeholder="Dev Token (可选)"
+                      placeholder="宿主 Dev Token（需认证时必填）"
                       aria-label="热推令牌"
                     />
                     <button

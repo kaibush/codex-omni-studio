@@ -1572,8 +1572,8 @@
 
 .sandbox-modal-card {
   width: min(1240px, 100%);
-  max-height: min(92dvh, 880px);
-  padding: clamp(16px, 2.2vw, 24px);
+  max-height: min(94dvh, 880px);
+  padding: clamp(14px, 2vw, 20px);
 }
 
 .detail-preview-frame {
@@ -3123,7 +3123,7 @@
   color: var(--sim-ink);
   display: flex;
   flex-direction: column;
-  min-height: 490px;
+  min-height: 460px;
   container-type: inline-size;
 }
 
@@ -3165,11 +3165,336 @@
   position: relative;
   flex: 1;
   display: grid;
-  min-height: 440px;
+  min-height: 410px;
 }
 
 .sim-body-grid.sim-grid-desktop {
   grid-template-columns: 215px minmax(0, 1fr) 245px;
+}
+
+.sim-layout-zen-focus .sim-body-grid.sim-grid-desktop {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sim-layout-zen-focus .sim-timeline-content {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px 24px;
+}
+
+.sim-layout-topbar .sim-body-grid.sim-grid-desktop,
+.sim-layout-dock .sim-body-grid.sim-grid-desktop {
+  grid-template-columns: minmax(0, 1fr) 245px;
+}
+
+.sim-layout-right-rail .sim-body-grid.sim-grid-desktop {
+  grid-template-columns: 245px minmax(0, 1fr) 215px;
+}
+
+.sim-layout-right-rail .sim-col-sidebar {
+  order: 3;
+  border-right: 0;
+  border-left: 1px solid var(--sim-border);
+}
+
+.sim-layout-right-rail .sim-col-main {
+  order: 2;
+}
+
+.sim-layout-right-rail .sim-col-workbench {
+  order: 1;
+  border-left: 0;
+  border-right: 1px solid var(--sim-border);
+}
+
+.sim-layout-command-split .sim-body-grid.sim-grid-desktop {
+  grid-template-columns: 205px minmax(0, 1fr) 280px;
+}
+
+/* Segmented Workbench / Home Switcher */
+.sim-surface-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  background: var(--surface-solid);
+}
+
+.sim-surface-switch button {
+  min-height: 28px !important;
+  padding: 0 11px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sim-surface-switch button.active {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+}
+
+/* Topbar layout preset inside simulator */
+.sim-theme-topbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--sim-border);
+  background: var(--sim-sidebar, var(--sim-surface));
+  color: var(--sim-ink);
+  font-size: 12.5px;
+}
+
+.sim-theme-topbar-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.sim-theme-topbar-tabs button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sim-ink);
+  opacity: 0.72;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sim-theme-topbar-tabs button.active {
+  opacity: 1;
+  background: var(--sim-accent-soft, var(--sim-surface-2));
+  color: var(--sim-accent);
+  border-color: var(--sim-border);
+}
+
+/* Theme-native Homepage Preview Stage */
+.sim-home-stage {
+  position: relative;
+  flex: 1;
+  min-height: 460px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  background: var(--sim-bg);
+  color: var(--sim-ink);
+}
+
+.sim-home-topbar,
+.sim-home-center,
+.sim-home-foot {
+  position: relative;
+  z-index: 2;
+}
+
+.sim-home-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 22px;
+}
+
+.sim-home-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.sim-home-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--sim-accent);
+}
+
+.sim-home-en {
+  font-size: 11.5px;
+  opacity: 0.62;
+  font-weight: 500;
+}
+
+.sim-home-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sim-home-badge,
+.sim-home-fx {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--sim-border);
+  background: color-mix(in srgb, var(--sim-surface) 88%, transparent);
+  color: var(--sim-ink);
+}
+
+.sim-home-fx {
+  background: var(--sim-accent-soft, var(--sim-surface));
+  color: var(--sim-accent);
+}
+
+.sim-home-center {
+  width: min(640px, 100%);
+  margin: 0 auto;
+  padding: 12px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.sim-home-kicker {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--sim-border);
+  background: color-mix(in srgb, var(--sim-surface) 84%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--sim-accent);
+}
+
+.sim-home-title {
+  font-size: clamp(32px, 5vw, 48px);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: var(--sim-ink);
+}
+
+.sim-home-desc {
+  max-width: 48ch;
+  font-size: 14px;
+  line-height: 1.65;
+  opacity: 0.8;
+  color: var(--sim-ink);
+}
+
+.sim-home-composer {
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 10px 10px 18px;
+  border-radius: 9999px;
+  border: 1px solid var(--sim-border);
+  background: color-mix(in srgb, var(--sim-surface) 94%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.16);
+}
+
+.sim-home-composer span {
+  font-size: 13px;
+  opacity: 0.65;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-home-send {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  border: 0;
+  background: var(--sim-accent);
+  color: var(--sim-accent-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sim-home-projects {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.sim-home-proj-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--sim-border);
+  background: color-mix(in srgb, var(--sim-surface) 88%, transparent);
+  color: var(--sim-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sim-home-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--sim-border);
+  background: color-mix(in srgb, var(--sim-surface) 72%, transparent);
+  font-size: 11px;
+  opacity: 0.72;
+}
+
+/* Distinct chatStyle & homeStyle visual personalities */
+.sim-chat-magazine .sim-home-title,
+.sim-chat-magazine .sim-header-title,
+.sim-chat-magazine .sim-msg-ai {
+  font-family: "Songti SC", "Noto Serif SC", Georgia, serif;
+}
+
+.sim-chat-magazine .sim-home-title {
+  letter-spacing: 0.08em;
+}
+
+.sim-chat-magazine .sim-msg-ai {
+  border-radius: 4px;
+  border-left: 3px solid var(--sim-accent);
+}
+
+.sim-chat-terminal,
+.sim-chat-cyber-hud {
+  font-family: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+}
+
+.sim-chat-brutal-zine .sim-home-composer,
+.sim-chat-brutal-zine .sim-msg-ai,
+.sim-chat-brutal-zine .sim-msg-user,
+.sim-chat-brutal-zine .sim-home-proj-chip {
+  border: 2px solid var(--sim-ink);
+  border-radius: 4px;
+  box-shadow: 3px 3px 0 var(--sim-ink);
+}
+
+.sim-chat-cyber-hud .sim-msg-ai,
+.sim-chat-cyber-hud .sim-home-composer {
+  border-radius: 6px;
+  border-color: color-mix(in srgb, var(--sim-accent) 45%, transparent);
+}
+
+/* Use theme text color softly on muted items inside themed frames */
+.sim-host-frame .sim-sec-title,
+.sim-host-frame .sim-meta-ver,
+.sim-host-frame .sim-composer-placeholder {
+  color: var(--sim-muted);
+  opacity: 0.75;
 }
 
 @container (max-width: 780px) {
@@ -3225,7 +3550,7 @@
 
 .sim-col-sidebar {
   border-right: 1px solid var(--sim-border);
-  background: var(--sim-surface);
+  background: var(--sim-sidebar, var(--sim-surface));
 }
 
 .sim-col-workbench {
