@@ -108,13 +108,21 @@ const WORKSPACE_TEMPLATES = [
 ];
 
 const MARKET_CATEGORIES = [
-  { id: "all", label: "全部标本" },
-  { id: "theme-shader", label: "3D 主题与着色器" },
-  { id: "layout-sidebar", label: "侧栏与壳层" },
-  { id: "statusbar-widget", label: "状态栏探针" },
-  { id: "workbench-tool", label: "工作台视图" },
+  { id: "all", label: "全部" },
+  { id: "theme-shader", label: "3D 主题" },
+  { id: "layout-sidebar", label: "侧栏壳层" },
+  { id: "statusbar-widget", label: "状态栏" },
+  { id: "workbench-tool", label: "工作台" },
   { id: "ai-agent", label: "AI 扩展" }
 ];
+
+const CATEGORY_LABELS: Record<string, string> = {
+  "theme-shader": "3D 主题",
+  "layout-sidebar": "侧栏壳层",
+  "statusbar-widget": "状态栏",
+  "workbench-tool": "工作台",
+  "ai-agent": "AI 扩展"
+};
 
 const REGION_SNIPPETS: Record<string, { label: string; code: string }> = {
   "shell.sidebar": {
@@ -135,10 +143,6 @@ const REGION_SNIPPETS: Record<string, { label: string; code: string }> = {
   }
 };
 
-/**
- * Safely injects a `ctx.*` snippet INSIDE `activate(ctx) { ... }` instead of
- * appending it at EOF (which caused `ReferenceError: ctx is not defined`).
- */
 function injectSnippetIntoActivate(source: string, label: string, snippetCode: string): string {
   const indented = snippetCode
     .split("\n")
@@ -146,14 +150,12 @@ function injectSnippetIntoActivate(source: string, label: string, snippetCode: s
     .join("\n");
   const block = `\n    // --- ${label} ---\n${indented}\n`;
 
-  // Match the final closing of `activate(ctx) { ... }` right before `});`
   const closingMatch = source.match(/\n(\s*\}\s*\n\s*\}\s*\)\s*;?\s*)$/);
   if (closingMatch && closingMatch.index !== undefined) {
     const insertAt = closingMatch.index;
     return `${source.slice(0, insertAt)}${block}${source.slice(insertAt)}`;
   }
 
-  // Fallback: insert right before the last `}` inside activate if formatted inline
   const activateIdx = source.indexOf("activate(");
   if (activateIdx >= 0) {
     const lastBrace = source.lastIndexOf("}");
@@ -163,7 +165,6 @@ function injectSnippetIntoActivate(source: string, label: string, snippetCode: s
     }
   }
 
-  // If the file is blank or malformed, scaffold a valid plugin wrapper
   return `import React from "react";\nimport { defineClientPlugin } from "@codex-omni/plugin-sdk";\n\nexport default defineClientPlugin({\n  activate(ctx) {${block}  }\n});\n`;
 }
 
@@ -200,103 +201,125 @@ function resolvePackageShader(pkg: OmniMarketplacePackageSummary): string {
   return BUILTIN_SPECIMEN_SHADERS.hellfire;
 }
 
-function PackageSpecimenBanner({
+function PackageArtPreview({
   pkg,
-  index,
-  isDark
+  isDark,
+  highRes = false
 }: {
   pkg: OmniMarketplacePackageSummary;
-  index: number;
   isDark: boolean;
+  highRes?: boolean;
 }) {
-  const num = String(index + 1).padStart(2, "0");
+  // Real 3D WebGL Shader Themes
+  if ((pkg.kind === "theme" || pkg.category === "theme-shader") && pkg.manifest.contributes.shaders.length > 0) {
+    return <SpecimenShaderCanvas glslSource={resolvePackageShader(pkg)} isDark={isDark} highRes={highRes} />;
+  }
 
-  if (pkg.kind === "theme" || pkg.category === "theme-shader") {
-    const has3d = pkg.manifest.contributes.shaders.length > 0;
+  // Editorial Print Theme (Kyoto)
+  if (pkg.id.includes("kyoto") || pkg.kind === "theme") {
     return (
-      <div className="pkg-specimen specimen-shader">
-        <SpecimenShaderCanvas glslSource={resolvePackageShader(pkg)} isDark={isDark} />
-        <div className="specimen-overlay-top">
-          <span className="specimen-chip">PLATE {num}</span>
-          <span className="specimen-chip">{has3d ? "REALTIME 3D GLSL" : "EDITORIAL THEME"}</span>
-        </div>
-        <div className="specimen-overlay-bottom">
-          <span>{pkg.enName ?? pkg.id}</span>
+      <div className="mock-art-inner art-kyoto" aria-hidden="true">
+        <div className="kyoto-sheet">
+          <div className="kyoto-head">
+            <span className="kyoto-eyebrow">KYOTO EDITORIAL</span>
+            <span className="kyoto-seal">京</span>
+          </div>
+          <div className="kyoto-title">京都纸本</div>
+          <div className="kyoto-lines">
+            <span />
+            <span />
+            <span />
+          </div>
         </div>
       </div>
     );
   }
 
+  // Arc Spaces Sidebar UI Kit Preview
   if (pkg.kind === "ui-region" || pkg.category === "layout-sidebar") {
     return (
-      <div className="pkg-specimen specimen-ui-wire">
-        <div className="specimen-overlay-top">
-          <span className="specimen-chip light">PLATE {num}</span>
-          <span className="specimen-chip ink">REGION OVERRIDE</span>
-        </div>
-        <div className="wire-shell" aria-hidden="true">
-          <div className="wire-sidebar">
-            <span className="wire-pill active" />
-            <span className="wire-pill" />
-            <span className="wire-pill" />
-            <div className="wire-rail-lines">
+      <div className="mock-art-inner art-arc" aria-hidden="true">
+        <div className="arc-window">
+          <div className="arc-rail">
+            <div className="arc-spaces">
+              <i style={{ background: "#3b82f6" }} />
+              <i style={{ background: "#f59e0b" }} />
+              <i style={{ background: "#10b981" }} />
+            </div>
+            <div className="arc-item is-active">核心重构</div>
+            <div className="arc-item">设计评审</div>
+            <div className="arc-item">发布记录</div>
+          </div>
+          <div className="arc-main">
+            <div className="arc-chat-bubble">重塑主侧边栏</div>
+            <div className="arc-ai-lines">
               <span />
               <span />
               <span />
             </div>
-          </div>
-          <div className="wire-stage">
-            <div className="wire-bar" />
-            <div className="wire-card" />
-            <div className="wire-input" />
+            <div className="arc-composer">
+              <span>Ask anything...</span>
+              <b />
+            </div>
           </div>
         </div>
       </div>
     );
   }
 
+  // GPU Statusbar & Telemetry Preview
   if (pkg.kind === "fullstack" || pkg.category === "statusbar-widget") {
     return (
-      <div className="pkg-specimen specimen-telemetry">
-        <div className="specimen-overlay-top">
-          <span className="specimen-chip">PLATE {num}</span>
-          <span className="specimen-chip">CLIENT + SERVER RPC</span>
-        </div>
-        <div className="telemetry-bars" aria-hidden="true">
-          <div className="tel-metric">
-            <span>GPU VRAM</span>
-            <strong>18.4 / 24 GB</strong>
+      <div className="mock-art-inner art-telemetry" aria-hidden="true">
+        <div className="tel-top-row">
+          <div className="tel-mini-card">
+            <span>VRAM</span>
+            <strong>18.4 <small>GB</small></strong>
             <div className="tel-track">
               <div className="tel-fill" style={{ width: "76%" }} />
             </div>
           </div>
-          <div className="tel-metric">
-            <span>INFERENCE</span>
-            <strong>142 tok/s</strong>
-            <div className="tel-track">
-              <div className="tel-fill signal" style={{ width: "84%" }} />
-            </div>
+          <div className="tel-mini-card">
+            <span>THROUGHPUT</span>
+            <strong>142 <small>tok/s</small></strong>
+            <svg className="tel-spark" viewBox="0 0 100 24" preserveAspectRatio="none">
+              <path
+                d="M0,18 L14,15 L28,17 L42,9 L58,12 L72,5 L86,8 L100,4"
+                fill="none"
+                stroke="#34d399"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </div>
+        </div>
+        <div className="tel-bar-strip">
+          <span><i className="tel-dot-ok" />CUDA · 62°C</span>
+          <span>RPC 4.1ms</span>
         </div>
       </div>
     );
   }
 
+  // SQL & HTTP Workbench Preview
   return (
-    <div className="pkg-specimen specimen-workbench">
-      <div className="specimen-overlay-top">
-        <span className="specimen-chip light">PLATE {num}</span>
-        <span className="specimen-chip ink">WORKBENCH VIEW</span>
-      </div>
-      <div className="wb-diagram" aria-hidden="true">
-        <div className="wb-tab-row">
-          <span className="wb-tab">文件</span>
-          <span className="wb-tab">终端</span>
-          <span className="wb-tab active">SQL &amp; HTTP</span>
+    <div className="mock-art-inner art-workbench" aria-hidden="true">
+      <div className="wb-mini-win">
+        <div className="wb-mini-tabs">
+          <div className="wb-mini-tab-group">
+            <span>文件</span>
+            <span className="active">SQL</span>
+            <span>HTTP</span>
+          </div>
+          <span className="wb-ok-pill">200 OK · 4.2ms</span>
         </div>
-        <div className="wb-code-lines">
-          <span>SELECT id, status FROM sessions LIMIT 8;</span>
-          <span className="ok">200 OK · 4.2ms · 8 rows</span>
+        <div className="wb-sql-box">
+          <b>SELECT</b> id, name, status <b>FROM</b> plugins <b>LIMIT</b> 3;
+        </div>
+        <div className="wb-mini-rows">
+          <div className="wb-mini-row"><strong>#01</strong><span>glacier-3d</span><span>active</span></div>
+          <div className="wb-mini-row"><strong>#02</strong><span>arc-sidebar</span><span>active</span></div>
         </div>
       </div>
     </div>
@@ -316,6 +339,7 @@ export function App() {
   const [toyPointer, setToyPointer] = useState({ x: 0.5, y: 0.5 });
   const [templateDrawerOpen, setTemplateDrawerOpen] = useState(false);
 
+  const [detailPkg, setDetailPkg] = useState<OmniMarketplacePackageSummary | null>(null);
   const [previewPkg, setPreviewPkg] = useState<{
     pkg: OmniMarketplacePackageSummary;
     clientMjs: string;
@@ -357,7 +381,7 @@ export function App() {
     }
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute("content", polarity === "dark" ? "#0c0c0d" : "#ffffff");
+      meta.setAttribute("content", polarity === "dark" ? "#0e0e10" : "#ffffff");
     }
   }, [polarity]);
 
@@ -373,6 +397,7 @@ export function App() {
       if (e.key === "Escape") {
         if (previewPkg) setPreviewPkg(null);
         else if (versionsModal) setVersionsModal(null);
+        else if (detailPkg) setDetailPkg(null);
         else if (templateDrawerOpen) setTemplateDrawerOpen(false);
         return;
       }
@@ -396,7 +421,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [previewPkg, versionsModal, templateDrawerOpen]);
+  }, [previewPkg, versionsModal, detailPkg, templateDrawerOpen]);
 
   const fetchMarketplace = useCallback(async () => {
     const params = new URLSearchParams();
@@ -448,7 +473,6 @@ export function App() {
     void fetchWorkspaces();
   }, [fetchWorkspaces]);
 
-  // Prefer showcasing a vivid 3D shader specimen first on the opening plate
   const orderedPackages = useMemo(() => {
     const copy = [...packages];
     copy.sort((a, b) => {
@@ -465,6 +489,7 @@ export function App() {
   }, [orderedPackages, featuredIdx]);
 
   const openMarketplaceLivePreview = async (pkg: OmniMarketplacePackageSummary) => {
+    setDetailPkg(null);
     const res = await fetch(`./api/registry/packages/${encodeURIComponent(pkg.id)}`);
     const data = (await res.json()) as { clientMjs: string; styleCss?: string };
     setPreviewPkg({
@@ -476,6 +501,7 @@ export function App() {
   };
 
   const openVersionsModal = async (pkg: OmniMarketplacePackageSummary) => {
+    setDetailPkg(null);
     setVersionsModal({ pkg, versions: [], loading: true });
     try {
       const res = await fetch(`./api/registry/packages/${encodeURIComponent(pkg.id)}/versions`);
@@ -562,6 +588,7 @@ export function App() {
       await fetchWorkspaces();
       selectWorkspace(data.workspace);
       setPreviewPkg(null);
+      setDetailPkg(null);
       setNav("studio");
       setMobileIdePane("editor");
       showToast(`已派生工程 ${data.workspace.id}`);
@@ -618,7 +645,7 @@ export function App() {
     const data = (await res.json()) as { ok: boolean; error?: string };
     if (data.ok) {
       await fetchMarketplace();
-      showToast(`已发布 ${payload.manifest.name} (v${payload.manifest.version}) 到标本展馆`);
+      showToast(`已发布 ${payload.manifest.name} (v${payload.manifest.version}) 到插件市场`);
     } else {
       showToast(`发布失败: ${data.error ?? "校验未通过"}`);
     }
@@ -694,21 +721,18 @@ export function App() {
 
   return (
     <div className="studio-app">
-      {/* Top Monochrome Monograph Rail */}
+      {/* Full-Width Flat Sticky Pure-White Topbar */}
       <header className="studio-topbar">
         <div className="topbar-inner">
-          <div className="brand-block">
+          <button type="button" className="brand-block" onClick={() => setNav("marketplace")}>
             <span className="brand-mark" aria-hidden="true">
               <span className="bm-cell" />
               <span className="bm-cell" />
               <span className="bm-cell" />
               <span className="bm-dot" />
             </span>
-            <div className="brand-copy">
-              <span className="brand-title">Codex Omni Studio</span>
-              <span className="brand-sub">36 主题 · 26 动效 · 微内核插件平台</span>
-            </div>
-          </div>
+            <span className="brand-title">Codex Omni Studio</span>
+          </button>
 
           <nav className="desktop-nav" aria-label="主导航">
             <button
@@ -716,37 +740,29 @@ export function App() {
               onClick={() => setNav("marketplace")}
               className={`nav-tab ${nav === "marketplace" ? "active" : ""}`}
             >
-              <LayoutGrid size={14} aria-hidden="true" />
-              <span>标本展馆</span>
+              <span>插件市场</span>
               <span className="nav-count">{packages.length}</span>
-              <kbd className="keycap">1</kbd>
             </button>
             <button
               type="button"
               onClick={() => setNav("themes")}
               className={`nav-tab ${nav === "themes" ? "active" : ""}`}
             >
-              <Palette size={14} aria-hidden="true" />
               <span>主题工坊</span>
-              <kbd className="keycap">2</kbd>
             </button>
             <button
               type="button"
               onClick={() => setNav("studio")}
               className={`nav-tab ${nav === "studio" ? "active" : ""}`}
             >
-              <Code2 size={14} aria-hidden="true" />
-              <span>全栈创作台</span>
-              <kbd className="keycap">3</kbd>
+              <span>创作台</span>
             </button>
             <button
               type="button"
               onClick={() => setNav("spec")}
               className={`nav-tab ${nav === "spec" ? "active" : ""}`}
             >
-              <BookOpen size={14} aria-hidden="true" />
-              <span>内核规范</span>
-              <kbd className="keycap">4</kbd>
+              <span>规范</span>
             </button>
           </nav>
 
@@ -755,12 +771,17 @@ export function App() {
               type="button"
               onClick={() => setPolarity((p) => (p === "light" ? "dark" : "light"))}
               className="polarity-toggle"
-              aria-label={polarity === "light" ? "切换磨砂暗色" : "切换柔和亮色"}
+              aria-label={polarity === "light" ? "切换暗色模式" : "切换亮色模式"}
               title="切换明暗主题 (快捷键 T)"
             >
-              {polarity === "light" ? <Moon size={15} /> : <Sun size={15} />}
-              <span className="polarity-label">{polarity === "light" ? "暗色" : "亮色"}</span>
-              <kbd className="keycap">T</kbd>
+              {polarity === "light" ? <Moon size={16} /> : <Sun size={16} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setNav("themes")}
+              className="btn-obsidian sm topbar-cta"
+            >
+              <span>定制主题</span>
             </button>
           </div>
         </div>
@@ -773,58 +794,27 @@ export function App() {
         </div>
       ) : null}
 
-      {/* TAB 1: MONOCHROME EXHIBITION WALL MARKETPLACE */}
+      {/* TAB 1: PURE-WHITE CURATED MARKETPLACE */}
       {nav === "marketplace" ? (
         <main className="page-shell">
-          {/* macOS Liquid Glass Masthead */}
-          <section className="exhibition-masthead">
-            <div className="masthead-ledger-top">
-              <span className="glass-status-pill">
-                <span className="live-signal-dot" aria-hidden="true" />
-                <span>36 套视觉主题 · 26 套实时动效 · OmniKernel SDK 0.3</span>
-              </span>
-              <span className="masthead-hint">macOS Liquid Glass 交互沙箱</span>
+          <section className="market-hero">
+            <div className="market-hero-copy">
+              <h1 className="masthead-title">插件与视觉主题市场</h1>
+              <p className="masthead-lead">
+                精选 36 套主题、26 套实时 WebGL 动效与全栈扩展，支持沙箱预览与一键导出 <code>.omni-pkg</code>。
+              </p>
             </div>
 
-            <div className="masthead-headline-row">
-              <div className="masthead-copy-col">
-                <h1 className="masthead-title">一切皆可插件化的创作工坊</h1>
-                <p className="masthead-lead">
-                  完整集成 Codex Omni 全部 <strong>36 套主题</strong>、<strong>26 套 WebGL 电影动效</strong>、全套壳层与顶栏自定义以及全栈微内核插件创作，所见即所得并一键打包
-                  <code>.omni-pkg</code> 热加载生效。
-                </p>
-              </div>
-              <div className="masthead-quick-ctas">
-                <button
-                  type="button"
-                  onClick={() => setNav("themes")}
-                  className="btn-macos-primary"
-                >
-                  <Palette size={16} />
-                  <span>打开 36 主题与布局工坊</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNav("studio")}
-                  className="btn-glass-soft"
-                >
-                  <Code2 size={16} />
-                  <span>进入全栈插件 IDE</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Integrated Ledger Filter Bar */}
-            <div className="ledger-filter-bar">
+            <div className="market-filter-tray">
               <div className="search-shell">
-                <Search size={16} className="search-ico" aria-hidden="true" />
+                <Search size={15} className="search-ico" aria-hidden="true" />
                 <input
                   ref={searchInputRef}
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="检索标本名称、3D 着色器、Arc 侧栏、SQL 调试舱..."
-                  aria-label="检索插件与主题标本"
+                  placeholder="搜索主题、3D 着色器、侧栏或工具..."
+                  aria-label="检索插件与主题"
                 />
                 {query ? (
                   <button
@@ -833,14 +823,12 @@ export function App() {
                     onClick={() => setQuery("")}
                     aria-label="清空搜索"
                   >
-                    <X size={15} />
+                    <X size={13} />
                   </button>
-                ) : (
-                  <kbd className="keycap search-kbd">/</kbd>
-                )}
+                ) : null}
               </div>
 
-              <div className="cat-scroll" role="tablist" aria-label="标本分类">
+              <div className="cat-scroll" role="tablist" aria-label="插件分类">
                 {MARKET_CATEGORIES.map((c) => (
                   <button
                     key={c.id}
@@ -857,9 +845,9 @@ export function App() {
             </div>
           </section>
 
-          {/* Opening Plate: 62/38 Edge-to-Edge Architectural Specimen Stage */}
+          {/* Single Concentric Featured Showcase Card */}
           {featuredPkg ? (
-            <section className="opening-plate" aria-label="开幕主展品舞台">
+            <section className="opening-plate" aria-label="精选推荐">
               <div
                 className="plate-visual-col"
                 onPointerMove={(e) => {
@@ -874,71 +862,49 @@ export function App() {
                   glslSource={resolvePackageShader(featuredPkg)}
                   isDark={polarity === "dark"}
                   pointer={stagePointer}
+                  highRes
                 />
-                <div className="plate-optical-hud" aria-hidden="true">
-                  <span>
-                    SPECIMEN {String((featuredIdx % orderedPackages.length) + 1).padStart(2, "0")} /{" "}
-                    {String(orderedPackages.length).padStart(2, "0")}
-                  </span>
-                  <span>
-                    X {stagePointer.x.toFixed(2)} · Y {stagePointer.y.toFixed(2)}
-                  </span>
-                </div>
               </div>
 
               <div className="plate-ledger-col">
-                <div className="ledger-meta-top">
-                  <span className="specimen-index">CURATED PLATE · v{featuredPkg.version}</span>
-                  <code>{featuredPkg.id}</code>
+                <div className="plate-meta-pills">
+                  <span className="soft-tag">
+                    <span className="live-signal-dot" aria-hidden="true" />
+                    {CATEGORY_LABELS[featuredPkg.category] ?? "精选"}
+                  </span>
+                  <span className="meta-ver">v{featuredPkg.version}</span>
                 </div>
 
                 <h2 className="plate-title">{featuredPkg.name}</h2>
                 <p className="plate-desc">{featuredPkg.description}</p>
 
-                <div className="plate-spec-table">
-                  <div className="spec-kv">
-                    <span>TYPE</span>
-                    <strong>{featuredPkg.kind.toUpperCase()}</strong>
-                  </div>
-                  <div className="spec-kv">
-                    <span>AUTHOR</span>
-                    <strong>{featuredPkg.author}</strong>
-                  </div>
-                  <div className="spec-kv">
-                    <span>VERIFY</span>
-                    <strong>SHA-256 SIGNED</strong>
-                  </div>
-                </div>
-
-                <div className="plate-cta-stack">
+                <div className="plate-cta-row">
                   <button
                     type="button"
                     onClick={() => void openMarketplaceLivePreview(featuredPkg)}
-                    className="btn-macos-primary full"
+                    className="btn-obsidian"
                   >
-                    <Play size={15} />
-                    <span>原地启动真机沙箱预览</span>
+                    <Play size={14} />
+                    <span>打开沙箱预览</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setNav("themes")}
-                    className="btn-glass-soft full"
+                    className="btn-hairline"
                   >
-                    <Palette size={15} />
-                    <span>进入 36 主题与 26 动效工坊</span>
+                    <span>进入主题工坊</span>
                   </button>
                 </div>
 
-                {/* Compact Index Switcher inside Ledger */}
-                <div className="plate-mini-index" aria-label="切换主展品">
-                  {orderedPackages.slice(0, 6).map((pkg, idx) => (
+                <div className="plate-mini-index" aria-label="切换精选作品">
+                  {orderedPackages.slice(0, 4).map((pkg, idx) => (
                     <button
                       key={pkg.id}
                       type="button"
                       onClick={() => setFeaturedIdx(idx)}
                       className={`mini-idx-row ${featuredPkg.id === pkg.id ? "active" : ""}`}
                     >
-                      <span className="mini-idx-num">{String(idx + 1).padStart(2, "0")}</span>
+                      <span className="mini-idx-dot" aria-hidden="true" />
                       <span className="mini-idx-name">{pkg.name}</span>
                       <ArrowUpRight size={13} className="mini-idx-arrow" aria-hidden="true" />
                     </button>
@@ -948,119 +914,101 @@ export function App() {
             </section>
           ) : null}
 
-          {/* Exhibition Wall Catalog */}
-          <section className="catalog-section" aria-label="全部展品目录">
+          {/* Breathable Equal-Width 3-Column Market Grid */}
+          <section className="catalog-section" aria-label="全部扩展与主题">
             <div className="section-rule-head">
-              <div>
-                <span className="specimen-index">EXHIBITION WALL / ALL ARCHIVES</span>
-                <h2>全部已签名扩展与 3D 视觉主题</h2>
-              </div>
-              <span className="catalog-counter">{orderedPackages.length} SPECIMENS</span>
+              <h2>全部精选作品</h2>
+              <span className="catalog-counter">{orderedPackages.length} 个作品</span>
             </div>
 
             {orderedPackages.length === 0 ? (
               <div className="empty-well">
-                <p>当前检索条件下没有匹配的展品。</p>
+                <p>当前检索条件下没有匹配的作品。</p>
                 <button
                   type="button"
-                  className="btn-hairline"
+                  className="btn-hairline sm"
                   onClick={() => {
                     setCategory("all");
                     setQuery("");
                   }}
                 >
-                  重置筛选条件
+                  重置筛选
                 </button>
               </div>
             ) : (
-              <div className="exhibition-wall-grid">
-                {orderedPackages.map((pkg, idx) => (
-                  <article
-                    key={pkg.id}
-                    className={`pkg-card ${idx % 4 === 0 || idx % 4 === 3 ? "is-wide" : "is-narrow"}`}
-                    onPointerMove={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-                      e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
-                    }}
+              <div className="market-grid">
+                {orderedPackages.map((pkg) => {
+                  const has3d =
+                    (pkg.kind === "theme" || pkg.category === "theme-shader") &&
+                    pkg.manifest.contributes.shaders.length > 0;
+                  const isDarkPreview = has3d || pkg.category === "statusbar-widget" || pkg.kind === "fullstack";
+
+                  return (
+                    <article key={pkg.id} className="market-card">
+                      <button
+                        type="button"
+                        className={`card-media ${isDarkPreview ? "is-dark" : ""}`}
+                        onClick={() => setDetailPkg(pkg)}
+                        aria-label={`查看 ${pkg.name} 详情`}
+                      >
+                        <PackageArtPreview pkg={pkg} isDark={polarity === "dark"} />
+                        <span className="card-hover-pill" aria-hidden="true">
+                          详情 <ArrowUpRight size={11} />
+                        </span>
+                      </button>
+
+                      <div className="card-body">
+                        <button
+                          type="button"
+                          className="card-title-btn"
+                          onClick={() => setDetailPkg(pkg)}
+                        >
+                          {pkg.name}
+                        </button>
+                        <p className="card-desc">{pkg.description}</p>
+                      </div>
+
+                      <div className="card-footer">
+                        <div className="card-meta-left">
+                          <span>{CATEGORY_LABELS[pkg.category] ?? pkg.kind}</span>
+                          <span>·</span>
+                          <span>v{pkg.version}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void openMarketplaceLivePreview(pkg)}
+                          className="btn-quiet sm"
+                        >
+                          <Play size={12} />
+                          <span>预览</span>
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+                {category === "all" && !query.trim() && orderedPackages.length % 3 === 2 ? (
+                  <button
+                    type="button"
+                    className="market-create-card"
+                    onClick={() => setNav("themes")}
                   >
-                    <PackageSpecimenBanner pkg={pkg} index={idx} isDark={polarity === "dark"} />
-
-                    <div className="pkg-body">
-                      <div className="pkg-meta-row">
-                        <span className="pkg-num">{String(idx + 1).padStart(2, "0")}</span>
-                        <code className="pkg-id">{pkg.id}</code>
-                        <span className="pkg-ver">v{pkg.version}</span>
-                      </div>
-
-                      <h3 className="pkg-title">{pkg.name}</h3>
-                      <p className="pkg-desc">{pkg.description}</p>
-
-                      <div className="pkg-chips">
-                        {pkg.overrides.map((ov) => (
-                          <span key={ov} className="chip-override">
-                            <Layers size={11} aria-hidden="true" /> 接管 {ov}
-                          </span>
-                        ))}
-                        {pkg.permissions.map((perm) => (
-                          <span key={perm} className="chip-perm">
-                            {perm}
-                          </span>
-                        ))}
-                      </div>
-
-                      <div className="pkg-footer">
-                        <div className="pkg-stats">
-                          <span>{pkg.author}</span>
-                          <span>/</span>
-                          <span>{pkg.downloads} 次下载</span>
-                          <span>/</span>
-                          <span>SHA256</span>
-                        </div>
-                        <div className="pkg-actions">
-                          <button
-                            type="button"
-                            onClick={() => void openMarketplaceLivePreview(pkg)}
-                            className="btn-obsidian sm"
-                          >
-                            <Play size={13} />
-                            <span>实时预览</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleForkFromMarketplace(pkg)}
-                            className="btn-hairline sm"
-                          >
-                            <GitFork size={13} />
-                            <span>二开</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void openVersionsModal(pkg)}
-                            className="btn-quiet sm"
-                            aria-label={`查看 ${pkg.name} 版本历史`}
-                          >
-                            <History size={13} />
-                            <span>版本</span>
-                          </button>
-                          <a
-                            href={toRelativeUrl(pkg.downloadUrl)}
-                            className="btn-quiet sm"
-                            aria-label={`下载 ${pkg.name}`}
-                          >
-                            <Download size={13} />
-                            <span>下载</span>
-                          </a>
-                        </div>
-                      </div>
+                    <span className="create-card-icon" aria-hidden="true">
+                      <Plus size={20} />
+                    </span>
+                    <div className="create-card-copy">
+                      <strong>定制你的专属主题</strong>
+                      <span>自由组合 36 套基底配色、26 套 WebGL 动效与壳层布局，一键发布到市场。</span>
                     </div>
-                  </article>
-                ))}
+                    <span className="create-card-foot">
+                      打开主题工坊 <ArrowUpRight size={14} aria-hidden="true" />
+                    </span>
+                  </button>
+                ) : null}
               </div>
             )}
           </section>
 
-          {/* Playable Optical Shader Toy Footer (`second-toy-footer`) */}
+          {/* Compact Playable Shader Footer */}
           <footer className="playable-colophon" aria-label="互动光场展台">
             <div
               className="toy-canvas-band"
@@ -1080,10 +1028,9 @@ export function App() {
               />
               <div className="toy-hud">
                 <div>
-                  <span className="toy-eyebrow">INTERACTIVE SHADER PLAYGROUND · CLICK TO CYCLE</span>
+                  <span className="toy-eyebrow">点击切换实时着色器</span>
                   <strong>
-                    {String(toyShaderIdx + 1).padStart(2, "0")} · {activeToyShader.name} (
-                    {activeToyShader.enName})
+                    {activeToyShader.name} · {activeToyShader.enName}
                   </strong>
                 </div>
                 <div className="toy-dots" role="group" aria-label="切换互动着色器">
@@ -1105,8 +1052,8 @@ export function App() {
               </div>
             </div>
             <div className="colophon-meta">
-              <span>CODEX OMNI STUDIO · OMNIKERNEL SDK v0.3</span>
-              <span>快捷键：/ 检索 · 1-4 切馆 · T 切白馆/暗房 · ESC 关弹窗</span>
+              <span>Codex Omni Studio · OmniKernel SDK v0.3</span>
+              <span>快捷键：/ 搜索 · 1–4 切换视图 · T 切换明暗</span>
             </div>
           </footer>
         </main>
@@ -1116,11 +1063,11 @@ export function App() {
       {nav === "themes" ? (
         <main className="page-shell">
           <section className="subpage-head">
-            <span className="specimen-index">VISUAL THEME &amp; APPEARANCE LAB</span>
+            <span className="specimen-index">主题与外观工坊</span>
             <h1>可视化主题与外观工坊</h1>
             <p>
-              完整迁入 Codex Omni 全部 36 套主题风格、26 套实时 WebGL 电影动效、7 套壳层拓扑与 12 套工程首页形态、5
-              大区域独立配色、自定义图片/GIF/MP4 壁纸与顶栏 7 项组件开关，所见即所得并一键打包发布为{" "}
+              集成 Codex Omni 全部 36 套主题风格、26 套实时 WebGL 电影动效、7 套壳层拓扑与 12 套工程首页形态、5
+              大区域独立配色、自定义图片/GIF/MP4 壁纸与顶栏 7 项组件开关，所见即所得并一键导出{" "}
               <code>.omni-pkg</code>。
             </p>
           </section>
@@ -1131,7 +1078,7 @@ export function App() {
         </main>
       ) : null}
 
-      {/* TAB 3: FULL-STACK PLUGIN IDE + PERMANENT TEMPLATE GALLERY */}
+      {/* TAB 3: FULL-STACK PLUGIN IDE */}
       {nav === "studio" ? (
         <main className="ide-shell">
           <div className="mobile-ide-bar" role="tablist" aria-label="创作台视图切换">
@@ -1163,12 +1110,11 @@ export function App() {
               className={`mobile-ide-tab ${mobileIdePane === "preview" ? "active" : ""}`}
             >
               <Play size={15} />
-              <span>真机预览</span>
+              <span>预览</span>
             </button>
           </div>
 
           <div className="ide-grid">
-            {/* Pane 1: Workspaces, Permanent Templates & Smart Snippets */}
             <aside className={`ide-pane ide-sidebar ${mobileIdePane === "workspaces" ? "mobile-show" : ""}`}>
               <div className="ide-sec-row">
                 <span className="ide-sec-head">本地工程 ({workspaces.length})</span>
@@ -1203,14 +1149,14 @@ export function App() {
                     className="btn-obsidian sm"
                   >
                     <Plus size={14} />
-                    <span>新建模板工程</span>
+                    <span>新建工程</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setTemplateDrawerOpen(true)}
                     className="btn-hairline sm"
                   >
-                    <span>全部模板 (8)</span>
+                    <span>全部模板</span>
                   </button>
                 </div>
               </div>
@@ -1251,7 +1197,7 @@ export function App() {
               </div>
 
               <div className="ide-sec-head" style={{ marginTop: 18 }}>
-                智能注入代码片段（自动插入 activate 内部）
+                代码片段注入（插入 activate 内部）
               </div>
               <div className="snippet-list">
                 {Object.entries(REGION_SNIPPETS).map(([key, snip]) => (
@@ -1281,7 +1227,6 @@ export function App() {
               </div>
             </aside>
 
-            {/* Pane 2: Code Editor or Instant Template Picker if Empty */}
             <section className={`ide-pane ide-editor ${mobileIdePane === "editor" ? "mobile-show" : ""}`}>
               {activeWs ? (
                 <>
@@ -1324,7 +1269,7 @@ export function App() {
                         className="btn-obsidian sm"
                       >
                         <Rocket size={14} />
-                        <span>发布展馆</span>
+                        <span>发布</span>
                       </button>
                     </div>
                   </div>
@@ -1370,7 +1315,7 @@ export function App() {
 
                   <div className="devlink-bar">
                     <span className="devlink-label">
-                      <Send size={13} aria-hidden="true" /> 真机热推
+                      <Send size={13} aria-hidden="true" /> 热推
                     </span>
                     <input
                       type="url"
@@ -1398,8 +1343,8 @@ export function App() {
               ) : (
                 <div className="ide-starter-stage">
                   <div className="ide-starter-head">
-                    <span className="specimen-index">QUICK START TEMPLATES</span>
-                    <h2>选择任意官方模板，1 秒起航创作</h2>
+                    <span className="specimen-index">快速启动模板</span>
+                    <h2>选择任意官方模板开始创作</h2>
                     <p>即使清空了全部本地工程，内置 8 套全栈模板也永久可用，亦可一键恢复全部官方示例。</p>
                     <button
                       type="button"
@@ -1407,7 +1352,7 @@ export function App() {
                       className="btn-obsidian sm"
                     >
                       <RotateCcw size={14} />
-                      <span>一键恢复全部官方示例工程</span>
+                      <span>一键恢复全部官方示例</span>
                     </button>
                   </div>
                   <div className="tpl-card-grid">
@@ -1428,7 +1373,6 @@ export function App() {
               )}
             </section>
 
-            {/* Pane 3: Live Kernel Simulator */}
             <section className={`ide-pane ide-preview ${mobileIdePane === "preview" ? "mobile-show" : ""}`}>
               {activeWs ? (
                 <LiveKernelSimulator
@@ -1455,7 +1399,7 @@ export function App() {
       {nav === "spec" ? (
         <main className="page-shell">
           <section className="subpage-head">
-            <span className="specimen-index">ARCHITECTURE MONOGRAPH · SDK V0.3</span>
+            <span className="specimen-index">SDK V0.3</span>
             <h1>OmniKernel 全栈微内核接入规范</h1>
             <p>
               宿主仅保留稳定内核与扩展槽位，所有主题、壳层布局、侧边栏形态、状态栏探针与服务端 RPC 均以标准{" "}
@@ -1517,7 +1461,110 @@ export function App() {
         </main>
       ) : null}
 
-      {/* Starter Template Library Modal (Always Accessible) */}
+      {/* Package Detail Modal (keeps cards ultra-clean without losing any metadata or action) */}
+      {detailPkg ? (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${detailPkg.name} 详情`}
+          onClick={() => setDetailPkg(null)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-head">
+              <div className="drawer-title-group">
+                <span className="soft-tag" style={{ width: "fit-content" }}>
+                  {CATEGORY_LABELS[detailPkg.category] ?? detailPkg.kind}
+                </span>
+                <h3>{detailPkg.name}</h3>
+                <span className="drawer-meta">
+                  <code>{detailPkg.id}</code>
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn-icon-close"
+                aria-label="关闭详情"
+                onClick={() => setDetailPkg(null)}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="detail-preview-frame">
+              <PackageArtPreview pkg={detailPkg} isDark={polarity === "dark"} highRes />
+            </div>
+
+            <p className="plate-desc">{detailPkg.description}</p>
+
+            <div className="detail-kv-grid">
+              <div className="detail-kv">
+                <span>作者</span>
+                <strong>{detailPkg.author}</strong>
+              </div>
+              <div className="detail-kv">
+                <span>版本</span>
+                <strong>v{detailPkg.version}</strong>
+              </div>
+              <div className="detail-kv">
+                <span>下载次数</span>
+                <strong>{detailPkg.downloads}</strong>
+              </div>
+            </div>
+
+            {detailPkg.overrides.length > 0 || detailPkg.permissions.length > 0 ? (
+              <div className="pkg-chips">
+                {detailPkg.overrides.map((ov) => (
+                  <span key={ov} className="chip-override">
+                    <Layers size={11} aria-hidden="true" /> 接管 {ov}
+                  </span>
+                ))}
+                {detailPkg.permissions.map((perm) => (
+                  <span key={perm} className="chip-perm">
+                    {perm}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="detail-action-bar">
+              <button
+                type="button"
+                onClick={() => void openMarketplaceLivePreview(detailPkg)}
+                className="btn-obsidian"
+              >
+                <Play size={14} />
+                <span>打开沙箱预览</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleForkFromMarketplace(detailPkg)}
+                className="btn-hairline sm"
+              >
+                <GitFork size={14} />
+                <span>二开</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void openVersionsModal(detailPkg)}
+                className="btn-quiet sm"
+              >
+                <History size={14} />
+                <span>版本</span>
+              </button>
+              <a
+                href={toRelativeUrl(detailPkg.downloadUrl)}
+                className="btn-quiet sm"
+              >
+                <Download size={14} />
+                <span>下载</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Starter Template Library Modal */}
       {templateDrawerOpen ? (
         <div
           className="modal-backdrop"
@@ -1529,7 +1576,7 @@ export function App() {
           <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head">
               <div>
-                <span className="specimen-index">PERMANENT STARTER TEMPLATES · 8 BLUEPRINTS</span>
+                <span className="specimen-index">8 套内置模板</span>
                 <h3>选择模板一键新建全栈工程</h3>
               </div>
               <button
@@ -1538,7 +1585,7 @@ export function App() {
                 aria-label="关闭模板库"
                 onClick={() => setTemplateDrawerOpen(false)}
               >
-                <X size={18} />
+                <X size={17} />
               </button>
             </div>
             <div className="tpl-card-grid">
@@ -1559,7 +1606,7 @@ export function App() {
         </div>
       ) : null}
 
-      {/* Live Sandbox Preview Modal (macOS Floating Liquid Glass Window) */}
+      {/* Live Sandbox Preview Modal (Clean White Elevated Window, Zero Fake Traffic Lights) */}
       {previewPkg ? (
         <div
           className="modal-backdrop sandbox-modal-backdrop"
@@ -1571,16 +1618,10 @@ export function App() {
           <div className="sandbox-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head">
               <div className="drawer-title-group">
-                <div className="sandbox-head-row">
-                  <div className="macos-lights" aria-hidden="true">
-                    <span className="tl-red" />
-                    <span className="tl-yellow" />
-                    <span className="tl-green" />
-                  </div>
-                  <span className="specimen-index">
-                    <span className="live-signal-dot" aria-hidden="true" /> LIVE SANDBOX WINDOW
-                  </span>
-                </div>
+                <span className="soft-tag" style={{ width: "fit-content" }}>
+                  <span className="live-signal-dot" aria-hidden="true" />
+                  实时微内核沙箱
+                </span>
                 <h3>{previewPkg.pkg.name}</h3>
                 <span className="drawer-meta">
                   <code>{previewPkg.pkg.id}</code> · v{previewPkg.pkg.version}
@@ -1605,7 +1646,7 @@ export function App() {
                   className="btn-icon-close"
                   aria-label="关闭沙箱预览"
                 >
-                  <X size={18} />
+                  <X size={17} />
                 </button>
               </div>
             </div>
@@ -1632,7 +1673,7 @@ export function App() {
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head">
               <div>
-                <span className="specimen-index">VERSION ARCHIVE</span>
+                <span className="specimen-index">版本历史</span>
                 <h3>{versionsModal.pkg.name}</h3>
               </div>
               <button
@@ -1641,7 +1682,7 @@ export function App() {
                 aria-label="关闭版本弹窗"
                 onClick={() => setVersionsModal(null)}
               >
-                <X size={18} />
+                <X size={17} />
               </button>
             </div>
             {versionsModal.loading ? (
@@ -1678,7 +1719,7 @@ export function App() {
         </div>
       ) : null}
 
-      {/* Mobile Bottom Navigation Dock */}
+      {/* Mobile Bottom Navigation Bar */}
       <nav className="mobile-bottom-dock" aria-label="移动端底部导航">
         <button
           type="button"
@@ -1686,7 +1727,7 @@ export function App() {
           className={`dock-btn ${nav === "marketplace" ? "active" : ""}`}
         >
           <LayoutGrid size={18} aria-hidden="true" />
-          <span>展馆</span>
+          <span>市场</span>
         </button>
         <button
           type="button"
@@ -1694,7 +1735,7 @@ export function App() {
           className={`dock-btn ${nav === "themes" ? "active" : ""}`}
         >
           <Palette size={18} aria-hidden="true" />
-          <span>主题工坊</span>
+          <span>主题</span>
         </button>
         <button
           type="button"
@@ -1702,7 +1743,7 @@ export function App() {
           className={`dock-btn ${nav === "studio" ? "active" : ""}`}
         >
           <Code2 size={18} aria-hidden="true" />
-          <span>创作台</span>
+          <span>创作</span>
         </button>
         <button
           type="button"

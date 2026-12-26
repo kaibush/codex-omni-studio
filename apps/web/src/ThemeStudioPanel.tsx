@@ -1396,11 +1396,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
       <div className="ts-preview-col">
         <div className="macos-window-card">
           <div className="macos-titlebar">
-            <div className="macos-lights" aria-hidden="true">
-              <span className="tl-red" />
-              <span className="tl-yellow" />
-              <span className="tl-green" />
-            </div>
+            <span className="live-signal-dot" aria-hidden="true" />
             <div className="macos-title-meta">
               <strong>{cfg.name}</strong>
               <span>

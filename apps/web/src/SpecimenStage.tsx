@@ -52,6 +52,7 @@ interface SpecimenShaderCanvasProps {
   isDark?: boolean;
   pointer?: { x: number; y: number };
   className?: string;
+  highRes?: boolean;
   onCompileError?: (err: string | null) => void;
 }
 
@@ -60,6 +61,7 @@ export function SpecimenShaderCanvas({
   isDark = false,
   pointer = { x: 0.5, y: 0.5 },
   className = "",
+  highRes = false,
   onCompileError
 }: SpecimenShaderCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -163,8 +165,11 @@ export function SpecimenShaderCanvas({
     const drawFrame = (now: number) => {
       if (disposed) return;
       if (visibleRef.current) {
-        const w = Math.max(180, Math.min(640, Math.round((canvas.clientWidth || 360) * 0.75)));
-        const h = Math.max(120, Math.min(400, Math.round((canvas.clientHeight || 220) * 0.75)));
+        const dpr = Math.min(window.devicePixelRatio || 1, highRes ? 1.2 : 1.0);
+        const maxW = highRes ? 800 : 640;
+        const maxH = highRes ? 520 : 400;
+        const w = Math.max(320, Math.min(maxW, Math.round((canvas.clientWidth || 480) * dpr)));
+        const h = Math.max(200, Math.min(maxH, Math.round((canvas.clientHeight || 300) * dpr)));
         if (canvas.width !== w || canvas.height !== h) {
           canvas.width = w;
           canvas.height = h;
@@ -193,7 +198,7 @@ export function SpecimenShaderCanvas({
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
     };
-  }, [glslSource, isDark, onCompileError]);
+  }, [glslSource, isDark, highRes, onCompileError]);
 
   return <canvas ref={canvasRef} className={`specimen-gl-canvas ${className}`} aria-hidden="true" />;
 }
