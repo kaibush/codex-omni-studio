@@ -4411,8 +4411,138 @@
   height: 100%;
   pointer-events: none;
   z-index: 0;
-  opacity: 0.82;
+  opacity: 1;
 }
+
+/* Full-frame 3D WebGL world behind translucent glass shell panels */
+.sim-host-frame {
+  position: relative;
+}
+.sim-host-frame.sim-has-3d-bg {
+  background: transparent;
+  overflow: hidden;
+}
+.sim-host-frame.sim-has-3d-bg > .sim-shader-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.sim-host-frame.sim-has-3d-bg .sim-body-grid,
+.sim-host-frame.sim-has-3d-bg .sim-home-stage,
+.sim-host-frame.sim-has-3d-bg .sim-theme-topbar,
+.sim-host-frame.sim-has-3d-bg .sim-mobile-bar {
+  position: relative;
+  z-index: 2;
+}
+.sim-host-frame.sim-has-3d-bg .sim-home-stage {
+  background: transparent;
+}
+.sim-host-frame.sim-has-3d-bg .sim-body-grid {
+  background: transparent;
+}
+.sim-host-frame.sim-has-3d-bg .sim-timeline {
+  background: transparent;
+}
+.sim-host-frame.sim-has-3d-bg .sim-col-sidebar {
+  background: color-mix(in srgb, var(--sim-sidebar, var(--sim-surface)) 62%, transparent);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border-right: 1px solid color-mix(in srgb, var(--sim-accent) 22%, transparent);
+}
+.sim-host-frame.sim-has-3d-bg .sim-col-workbench {
+  background: color-mix(in srgb, var(--sim-surface) 68%, transparent);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border-left: 1px solid color-mix(in srgb, var(--sim-accent) 22%, transparent);
+}
+.sim-host-frame.sim-has-3d-bg .sim-header {
+  background: color-mix(in srgb, var(--sim-surface) 64%, transparent);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border-bottom: 1px solid color-mix(in srgb, var(--sim-accent) 18%, transparent);
+}
+.sim-host-frame.sim-has-3d-bg .sim-composer-slot {
+  background: color-mix(in srgb, var(--sim-surface) 46%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--sim-accent) 16%, transparent);
+}
+.sim-host-frame.sim-has-3d-bg .sim-builtin-composer {
+  background: color-mix(in srgb, var(--sim-surface) 88%, transparent);
+  box-shadow: 0 12px 28px -18px rgba(2, 60, 120, 0.45);
+}
+.sim-host-frame.sim-has-3d-bg .sim-wb-tabs,
+.sim-host-frame.sim-has-3d-bg .sim-mobile-bar {
+  background: color-mix(in srgb, var(--sim-surface) 68%, transparent);
+}
+.sim-host-frame.sim-has-3d-bg .sim-msg-ai,
+.sim-host-frame.sim-has-3d-bg .sim-exec-rail {
+  background: color-mix(in srgb, var(--sim-surface) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sim-accent) 20%, transparent);
+  box-shadow: 0 10px 24px -20px rgba(2, 50, 100, 0.4);
+}
+.sim-host-frame.sim-has-3d-bg .sim-drawer-panel,
+.sim-host-frame.sim-has-3d-bg .sim-statusbar {
+  background: color-mix(in srgb, var(--sim-surface) 82%, transparent);
+}
+.sim-host-frame.sim-has-3d-bg .sim-home-composer,
+.sim-host-frame.sim-has-3d-bg .sim-home-proj-chip {
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  background: color-mix(in srgb, var(--sim-surface) 74%, transparent);
+}
+.sim-host-frame.sim-has-3d-bg .sim-home-title {
+  text-shadow: 0 2px 22px rgba(255, 255, 255, 0.35);
+}
+.sim-host-frame.sim-dark.sim-has-3d-bg .sim-home-title {
+  text-shadow: 0 2px 22px rgba(6, 40, 80, 0.45);
+}
+
+/* Pure 3D cinema mode: hide UI chrome, keep full-frame WebGL stage */
+.sim-host-frame.sim-pure-3d .sim-body-grid,
+.sim-host-frame.sim-pure-3d .sim-home-stage,
+.sim-host-frame.sim-pure-3d .sim-theme-topbar,
+.sim-host-frame.sim-pure-3d .sim-mobile-bar {
+  display: none !important;
+}
+.sim-host-frame.sim-pure-3d {
+  min-height: 480px;
+}
+.sim-pure-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 16px;
+  border-radius: 999px;
+  background: rgba(8, 38, 72, 0.58);
+  border: 1px solid rgba(125, 211, 252, 0.38);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f0f9ff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 14px 32px -14px rgba(2, 24, 56, 0.55);
+}
+.sim-pure-hud button {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 0;
+  background: #38bdf8;
+  color: #06243f;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sim-host-frame.sim-dark.sim-has-3d-bg .sim-home-desc,
+.sim-host-frame.sim-dark.sim-has-3d-bg .sim-home-kicker,
+.sim-host-frame.sim-dark.sim-has-3d-bg .sim-home-foot {
+  color: #eaf7ff;
+}
+
 
 .sim-timeline-content {
   position: relative;

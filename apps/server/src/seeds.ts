@@ -502,11 +502,11 @@ export default defineClientPlugin({
       id: "official.glacier-cyber-3d-suite",
       name: "冰原行者 · 真 3D 电影视效主题包",
       enName: "Glacier Recon 3D Cinema Theme",
-      version: "2.1.0",
+      version: "2.2.0",
       kind: "theme",
       author: "Omni Core Team",
       description:
-        "源自 Codex Omni 旗舰 3D 着色器：真 3D 极地冰川峡谷、六轮机械车与 3D 激光雷达扫描，搭配亮/暗双极性冰晶配色令牌。",
+        "重制版明亮极地 3D 大片：Simplex 折面冰晶峡谷、六轮装甲探测车、全息 LiDAR 扫描波与极光冰巨星。默认通透晴空极昼（非暗黑风），冰晶蓝调极暮为副极性，全玻璃悬浮面板。",
       engines: { codexOmni: ">=0.1.22" },
       activationEvents: ["onStartup"],
       inject: [],
@@ -527,44 +527,218 @@ export default defineClientPlugin({
             id: "plugin-glacier-3d",
             name: "冰原行者 · 3D",
             enName: "Glacier Recon 3D",
-            category: "scifi",
-            badge: "3D GLSL",
+            category: "glass",
+            badge: "3D 电影级",
             layoutMode: "left-rail",
-            chatStyle: "editorial",
+            homeStyle: "aurora",
+            chatStyle: "architectural",
+            headerPreset: "adaptive",
             scene: "plugin-shader-glacier-3d",
-            themeColorLight: "#eef8ff",
-            themeColorDark: "#06101c",
+            description: "明亮极地冰晶峡谷 + 六轮装甲探测车 + 玻璃悬浮工作台",
+            layoutHint: "冰晶玻璃左栏 · 悬浮毛玻璃对话舱",
+            liveFxLabel: "实时 3D 冰川 / LiDAR 扫描",
+            themeColorLight: "#7cc8f8",
+            themeColorDark: "#1f5f99",
             preview: {
-              canvas: "#06101c",
-              surface: "#0c1c2e",
-              sidebar: "#081423",
-              accent: "#22d3ee",
-              accentSoft: "rgba(34,211,238,0.18)",
-              text: "#e2f3ff",
-              border: "rgba(34,211,238,0.28)",
-              isDarkBias: true
+              canvas: "#7cc8f8",
+              surface: "#eef8ff",
+              sidebar: "#d8efff",
+              accent: "#0284c7",
+              accentSoft: "rgba(2,132,199,0.14)",
+              text: "#0a2a4a",
+              border: "rgba(2,132,199,0.24)",
+              isDarkBias: false
+            },
+            layoutConfig: {
+              sidebarSurface: "glass",
+              sidebarDensity: "comfortable",
+              headerSurface: "floating-glass",
+              workbenchSurface: "glass",
+              workbenchTabStyle: "pill",
+              chatWidth: "standard",
+              composerStyle: "floating",
+              execRailStyle: "glass-pill",
+              settingsSurface: "glass",
+              sceneIntensity: "vivid",
+              canvasBg: "theme-auto",
+              sidebarBg: "theme-auto",
+              headerBg: "theme-auto",
+              workbenchBg: "theme-auto",
+              composerBg: "theme-auto"
             },
             tokens: {
               light: {
-                "--background": "#eef8ff",
-                "--foreground": "#0c1b2a",
-                "--live-accent": "#0284c7"
+                "--background": "#bfe3fb",
+                "--foreground": "#0b2540",
+                "--card": "rgba(240, 249, 255, 0.58)",
+                "--card-foreground": "#0b2540",
+                "--popover": "rgba(245, 251, 255, 0.94)",
+                "--popover-foreground": "#0b2540",
+                "--primary": "#0284c7",
+                "--primary-foreground": "#ffffff",
+                "--secondary": "#dff2ff",
+                "--secondary-foreground": "#0c3b66",
+                "--muted": "#d9efff",
+                "--muted-foreground": "#38658c",
+                "--accent": "#cfefff",
+                "--accent-foreground": "#075985",
+                "--border": "rgba(2, 132, 199, 0.24)",
+                "--input": "rgba(2, 132, 199, 0.30)",
+                "--ring": "#0ea5e9",
+                "--sidebar": "#d6efff",
+                "--sidebar-foreground": "#0b2540",
+                "--sidebar-primary": "#0284c7",
+                "--sidebar-primary-foreground": "#ffffff",
+                "--sidebar-accent": "#bfe7ff",
+                "--sidebar-accent-foreground": "#075985",
+                "--sidebar-border": "rgba(2, 132, 199, 0.22)",
+                "--studio-canvas": "rgba(207, 233, 253, 0.28)",
+                "--studio-surface": "rgba(240, 249, 255, 0.56)",
+                "--studio-user-bg": "rgba(224, 244, 255, 0.76)",
+                "--studio-user-border": "rgba(2, 132, 199, 0.28)",
+                "--live-accent": "#0284c7",
+                "--live-accent-fg": "#ffffff",
+                "--live-accent-soft": "rgba(2, 132, 199, 0.14)",
+                "--live-accent-border": "rgba(2, 132, 199, 0.38)"
               },
               dark: {
-                "--background": "#06101c",
-                "--foreground": "#e2f3ff",
-                "--live-accent": "#22d3ee"
+                "--background": "#1d568c",
+                "--foreground": "#eaf7ff",
+                "--card": "rgba(26, 74, 124, 0.56)",
+                "--card-foreground": "#eaf7ff",
+                "--popover": "rgba(23, 65, 111, 0.92)",
+                "--popover-foreground": "#eaf7ff",
+                "--primary": "#38bdf8",
+                "--primary-foreground": "#06243f",
+                "--secondary": "#235f96",
+                "--secondary-foreground": "#eaf7ff",
+                "--muted": "#225887",
+                "--muted-foreground": "#b6defc",
+                "--accent": "#2c6da8",
+                "--accent-foreground": "#ffffff",
+                "--border": "rgba(125, 211, 252, 0.28)",
+                "--input": "rgba(125, 211, 252, 0.36)",
+                "--ring": "#38bdf8",
+                "--sidebar": "#174670",
+                "--sidebar-foreground": "#eaf7ff",
+                "--sidebar-primary": "#38bdf8",
+                "--sidebar-primary-foreground": "#06243f",
+                "--sidebar-accent": "#246096",
+                "--sidebar-accent-foreground": "#ffffff",
+                "--sidebar-border": "rgba(125, 211, 252, 0.24)",
+                "--studio-canvas": "rgba(31, 91, 146, 0.22)",
+                "--studio-surface": "rgba(26, 74, 124, 0.54)",
+                "--studio-user-bg": "rgba(40, 105, 159, 0.76)",
+                "--studio-user-border": "rgba(125, 211, 252, 0.30)",
+                "--live-accent": "#38bdf8",
+                "--live-accent-fg": "#06243f",
+                "--live-accent-soft": "rgba(56, 189, 248, 0.20)",
+                "--live-accent-border": "rgba(56, 189, 248, 0.42)"
               }
-            }
+            },
+            customCss: `
+/* 冰原行者 2.2 · 极地冰晶玻璃外壳（仅作用于本主题） */
+html[data-ui-theme="plugin-glacier-3d"] #root {
+  position: relative;
+  z-index: 1;
+}
+@media (max-width: 767px) {
+  html[data-ui-theme="plugin-glacier-3d"] #root {
+    position: fixed;
+  }
+}
+html[data-ui-theme="plugin-glacier-3d"] body {
+  background: linear-gradient(180deg, #0c5cb5 0%, #7cc8f8 45%, #dff3ff 100%);
+}
+html.dark[data-ui-theme="plugin-glacier-3d"] body {
+  background: linear-gradient(180deg, #10427d 0%, #2f7bb8 55%, #4aa4dc 100%);
+}
+
+/* 覆盖宿主「动态场景强制 93% 不透明 + 禁用毛玻璃」的兜底规则，恢复通透冰晶玻璃面板 */
+html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-sidebar {
+  background: rgba(228, 245, 255, 0.62) !important;
+  border-right: 1px solid rgba(2, 132, 199, 0.22) !important;
+  backdrop-filter: blur(14px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
+}
+html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-sidebar {
+  background: rgba(16, 62, 106, 0.56) !important;
+  border-right-color: rgba(125, 211, 252, 0.24) !important;
+}
+
+html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-header {
+  background: rgba(244, 251, 255, 0.66) !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  box-shadow: 0 10px 30px -18px rgba(2, 60, 120, 0.35), inset 0 1px 0 rgba(255,255,255,0.6) !important;
+  backdrop-filter: blur(14px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+}
+html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-header {
+  background: rgba(20, 72, 118, 0.60) !important;
+  border-color: rgba(125, 211, 252, 0.28) !important;
+}
+
+html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .live-workbench-panel {
+  background: rgba(232, 246, 255, 0.74) !important;
+  border-left: 1px solid rgba(2, 132, 199, 0.22) !important;
+  backdrop-filter: blur(14px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+}
+html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .live-workbench-panel {
+  background: rgba(16, 60, 104, 0.68) !important;
+  border-left-color: rgba(125, 211, 252, 0.24) !important;
+}
+
+html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .composer-shell {
+  background: rgba(246, 252, 255, 0.82) !important;
+  border: 1px solid rgba(2, 132, 199, 0.26) !important;
+  box-shadow: 0 18px 38px -22px rgba(2, 60, 120, 0.38), inset 0 1px 0 rgba(255,255,255,0.7) !important;
+}
+html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .composer-shell {
+  background: rgba(18, 66, 110, 0.80) !important;
+  border-color: rgba(125, 211, 252, 0.32) !important;
+}
+
+/* 低功耗模式（宿主 eco tier / 软件 WebGL）下移除 backdrop-filter 但保留通透渐变填充 */
+html[data-ui-theme="plugin-glacier-3d"][data-omni-perf-tier="eco"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-sidebar,
+html[data-ui-theme="plugin-glacier-3d"][data-omni-perf-tier="eco"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-header {
+  background: rgba(226, 244, 255, 0.86) !important;
+}
+html.dark[data-ui-theme="plugin-glacier-3d"][data-omni-perf-tier="eco"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-sidebar,
+html.dark[data-ui-theme="plugin-glacier-3d"][data-omni-perf-tier="eco"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-header {
+  background: rgba(18, 66, 110, 0.84) !important;
+}
+
+/* 首页与对话区玻璃卡片在动态背景下的通透度增强 */
+html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .bg-card,
+html[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .bg-card\/75 {
+  background-color: color-mix(in srgb, var(--card) 78%, transparent) !important;
+  border-color: rgba(255, 255, 255, 0.48) !important;
+}
+html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .bg-card,
+html.dark[data-ui-theme="plugin-glacier-3d"][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .bg-card\/75 {
+  border-color: rgba(125, 211, 252, 0.28) !important;
+}
+
+/* 首页/空态大字在明亮冰雪上的可读性 */
+html[data-ui-theme="plugin-glacier-3d"] .empty-stage-title,
+html[data-ui-theme="plugin-glacier-3d"] .home-hero-title {
+  text-shadow: 0 2px 18px rgba(255, 255, 255, 0.65);
+}
+html.dark[data-ui-theme="plugin-glacier-3d"] .empty-stage-title,
+html.dark[data-ui-theme="plugin-glacier-3d"] .home-hero-title {
+  text-shadow: 0 2px 18px rgba(6, 40, 80, 0.55);
+}
+`
           }
         ],
         shaders: [
           {
             id: "plugin-shader-glacier-3d",
-            name: "冰原雷达扫描 · 3D",
-            enName: "Glacier Recon 3D",
+            name: "冰原极光扫描 · 3D",
+            enName: "Glacier Aurora Recon 3D",
             category: "scifi",
-            swatch: ["#082032", "#38bdf8"],
+            swatch: ["#0c5cb5", "#7cc8f8"],
             is3D: true,
             includeCommon: true,
             fragmentShader: FRAG_3D_GLACIER_RECON
@@ -574,20 +748,189 @@ export default defineClientPlugin({
       },
       marketplace: {
         category: "theme-shader",
-        tags: ["3D着色器", "WebGL", "冰川科幻", "双极性主题"],
+        tags: ["3D着色器", "明亮冰川", "极光冰巨星", "玻璃拟态"],
         screenshots: [],
         previewPreset: "workspace-chat"
       }
     },
     clientTsx: `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
 
+const COMPANION_GLSL = ${JSON.stringify(FRAG_3D_GLACIER_RECON)};
+const VERT_SRC = "attribute vec2 a_pos; varying vec2 v_uv; void main(){ v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }";
+
 export default defineClientPlugin({
   activate(ctx) {
-    const themeSvc = ctx.optional("omni.theme");
-    if (themeSvc && ctx.manifest.contributes.themes[0]) {
-      themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
-      themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
+    // Host PluginHostProvider declaratively registers contributes.themes & contributes.shaders.
+    // We do NOT call setActiveTheme on activation so user theme choice is never overridden.
+
+    const THEME_ID = "plugin-glacier-3d";
+    const SCENE_ID = "plugin-shader-glacier-3d";
+    const CANVAS_ID = "omni-glacier-companion-3d";
+    let rafId = 0;
+    let activeCanvas: HTMLCanvasElement | null = null;
+    let activeGl: WebGLRenderingContext | null = null;
+    let activeProg: WebGLProgram | null = null;
+    let activeBuf: WebGLBuffer | null = null;
+    let disposed = false;
+
+    function isExplicitStaticMode(): boolean {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i) || "";
+          if (k.indexOf("codex-omni-local-render-mode-v1") === 0) {
+            const raw = localStorage.getItem(k) || "";
+            if (raw.indexOf("static") !== -1) return true;
+          }
+        }
+      } catch (e) {}
+      return false;
     }
+
+    function isThemeActive(): boolean {
+      const root = document.documentElement;
+      return (
+        root.dataset.uiTheme === THEME_ID &&
+        root.dataset.uiAmbientScene === SCENE_ID &&
+        !isExplicitStaticMode()
+      );
+    }
+
+    function hostHasLiveWebGL(): boolean {
+      const canvases = Array.from(document.querySelectorAll("canvas")) as HTMLCanvasElement[];
+      for (const c of canvases) {
+        if (c.id === CANVAS_ID) continue;
+        const style = window.getComputedStyle(c);
+        if (style.position === "fixed" && c.clientWidth >= window.innerWidth * 0.5) {
+          // If canvas already bound to 2D context (host static fallback), getContext("webgl") returns null
+          if (c.getContext("webgl")) return true;
+        }
+      }
+      return false;
+    }
+
+    function mountCanvas() {
+      if (activeCanvas) return;
+      const c = document.createElement("canvas");
+      c.id = CANVAS_ID;
+      c.setAttribute("aria-hidden", "true");
+      c.style.cssText =
+        "position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;transition:opacity .4s ease;";
+      document.body.insertBefore(c, document.body.firstChild);
+      const gl = c.getContext("webgl", { alpha: false, antialias: false, preserveDrawingBuffer: false });
+      if (!gl) { c.remove(); return; }
+      const compile = (type: number, src: string) => {
+        const sh = gl.createShader(type);
+        if (!sh) return null;
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { gl.deleteShader(sh); return null; }
+        return sh;
+      };
+      const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compile(gl.FRAGMENT_SHADER, COMPANION_GLSL);
+      if (!vs || !fs) { c.remove(); return; }
+      const prog = gl.createProgram();
+      if (!prog) { c.remove(); return; }
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { c.remove(); return; }
+      gl.useProgram(prog);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const aPos = gl.getAttribLocation(prog, "a_pos");
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+      activeCanvas = c;
+      activeGl = gl;
+      activeProg = prog;
+      activeBuf = buf;
+    }
+
+    function unmountCanvas() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      if (activeGl) {
+        if (activeBuf) activeGl.deleteBuffer(activeBuf);
+        if (activeProg) activeGl.deleteProgram(activeProg);
+      }
+      activeCanvas?.remove();
+      activeCanvas = null;
+      activeGl = null;
+      activeProg = null;
+      activeBuf = null;
+    }
+
+    let startMs = performance.now();
+    let lastDraw = 0;
+    let fpsInterval = 1000 / 16;
+    let qualityScale = 0.46;
+    const loop = (now: number) => {
+      if (disposed || !activeCanvas || !activeGl || !activeProg) return;
+      rafId = requestAnimationFrame(loop);
+      const gl = activeGl;
+      if (document.hidden || now - lastDraw < fpsInterval) return;
+      const delta = lastDraw === 0 ? 60 : now - lastDraw;
+      lastDraw = now;
+      // Adaptive software-GPU governor: relax framerate & pixel budget when frames are heavy
+      if (delta > 190 && fpsInterval < 110) {
+        fpsInterval = 1000 / 9;
+        qualityScale = Math.max(0.28, qualityScale * 0.72);
+      } else if (delta > 115 && fpsInterval < 80) {
+        fpsInterval = 1000 / 12;
+        qualityScale = Math.max(0.32, qualityScale * 0.82);
+      }
+      const cssW = window.innerWidth || 1280;
+      const cssH = window.innerHeight || 800;
+      const scale = qualityScale * (cssW < 768 ? 1.25 : cssW > 1600 ? 0.9 : 1.0);
+      const w = Math.max(200, Math.min(560, Math.round(cssW * scale)));
+      const h = Math.max(160, Math.min(560, Math.round(cssH * scale)));
+      if (activeCanvas.width !== w || activeCanvas.height !== h) {
+        activeCanvas.width = w;
+        activeCanvas.height = h;
+      }
+      gl.viewport(0, 0, w, h);
+      gl.uniform2f(gl.getUniformLocation(activeProg, "u_resolution"), w, h);
+      gl.uniform1f(gl.getUniformLocation(activeProg, "u_time"), (now - startMs) * 0.001 + 6.0);
+      gl.uniform1f(gl.getUniformLocation(activeProg, "u_dark"), document.documentElement.classList.contains("dark") ? 1.0 : 0.0);
+      gl.uniform1f(gl.getUniformLocation(activeProg, "u_energy"), 0.45);
+      gl.uniform2f(gl.getUniformLocation(activeProg, "u_pointer"), 0.5, 0.5);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+
+    const sync = () => {
+      if (disposed) return;
+      if (isThemeActive() && !hostHasLiveWebGL()) {
+        if (!activeCanvas) {
+          startMs = performance.now();
+          lastDraw = 0;
+          mountCanvas();
+          if (activeCanvas) rafId = requestAnimationFrame(loop);
+        }
+      } else if (activeCanvas) {
+        unmountCanvas();
+      }
+    };
+
+    const timer = window.setInterval(sync, 1500);
+    const observer = new MutationObserver(() => sync());
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-ui-theme", "data-ui-ambient-scene", "class"]
+    });
+    window.addEventListener("resize", sync, { passive: true });
+    sync();
+
+    ctx.onDispose(() => {
+      disposed = true;
+      window.clearInterval(timer);
+      observer.disconnect();
+      window.removeEventListener("resize", sync);
+      unmountCanvas();
+    });
   }
 });`
   },

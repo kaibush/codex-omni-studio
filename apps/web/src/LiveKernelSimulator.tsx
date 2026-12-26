@@ -147,8 +147,22 @@ function ShaderPreviewLayer({
     let disposed = false;
     let rafId = 0;
     let lastDraw = 0;
-    const isNarrow = typeof window !== "undefined" && window.innerWidth <= 767;
     const startMs = performance.now();
+    const targetPtr = { x: 0.5, y: 0.5 };
+    const smoothPtr = { x: 0.5, y: 0.5 };
+    const parentEl = canvas.parentElement;
+    const onPointerMove = (e: PointerEvent) => {
+      const rect = parentEl?.getBoundingClientRect();
+      if (!rect || rect.width < 10 || rect.height < 10) return;
+      targetPtr.x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      targetPtr.y = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+    };
+    const onPointerLeave = () => {
+      targetPtr.x = 0.5;
+      targetPtr.y = 0.5;
+    };
+    parentEl?.addEventListener("pointermove", onPointerMove, { passive: true });
+    parentEl?.addEventListener("pointerleave", onPointerLeave, { passive: true });
     // Cap software-rendered live preview gently at 12fps so cloud desktops stay responsive
     const minIntervalMs = isSoftGl ? 1000 / 12 : 1000 / 24;
     const render = (now = performance.now()) => {
@@ -159,11 +173,16 @@ function ShaderPreviewLayer({
         if (now - lastDraw < minIntervalMs && lastDraw !== 0) return;
       }
       lastDraw = now;
-      const scale = isNarrow || isSoftGl ? 0.58 : 0.72;
-      const maxW = isNarrow || isSoftGl ? 420 : 520;
-      const maxH = isNarrow || isSoftGl ? 280 : 340;
-      const w = Math.max(180, Math.min(maxW, Math.round((canvas.clientWidth || 360) * scale)));
-      const h = Math.max(140, Math.min(maxH, Math.round((canvas.clientHeight || 260) * scale)));
+      smoothPtr.x += (targetPtr.x - smoothPtr.x) * 0.08;
+      smoothPtr.y += (targetPtr.y - smoothPtr.y) * 0.08;
+      const cssW = canvas.clientWidth || 360;
+      const cssH = canvas.clientHeight || 260;
+      const isNarrow = cssW < 620;
+      const scale = isSoftGl ? (isNarrow ? 0.8 : 0.62) : 0.85;
+      const maxW = isSoftGl ? 640 : isNarrow ? 640 : 960;
+      const maxH = isSoftGl ? 960 : isNarrow ? 1100 : 640;
+      const w = Math.max(220, Math.min(maxW, Math.round(cssW * scale)));
+      const h = Math.max(180, Math.min(maxH, Math.round(cssH * scale)));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -175,7 +194,7 @@ function ShaderPreviewLayer({
       gl.uniform1f(uTime, shouldAnimate ? (now - startMs) * 0.001 + 4.2 : 4.2);
       gl.uniform1f(uDark, isDark ? 1.0 : 0.0);
       gl.uniform1f(uEnergy, 0.45);
-      gl.uniform2f(uPtr, 0.5, 0.5);
+      gl.uniform2f(uPtr, smoothPtr.x, smoothPtr.y);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     render();
@@ -184,6 +203,8 @@ function ShaderPreviewLayer({
       disposed = true;
       window.cancelAnimationFrame(rafId);
       canvas.removeEventListener("webglcontextlost", handleContextLost);
+      parentEl?.removeEventListener("pointermove", onPointerMove);
+      parentEl?.removeEventListener("pointerleave", onPointerLeave);
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
     };
@@ -315,6 +336,7 @@ export function LiveKernelSimulator({
   );
   const [simSurface, setSimSurface] = useState<"workbench" | "home">("workbench");
   const [liveAnim, setLiveAnim] = useState<boolean>(() => defaultLiveAnimation());
+  const [pureScene, setPureScene] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dockExpanded, setDockExpanded] = useState(false);
   const [workbenchOverride, setWorkbenchOverride] = useState<boolean | null>(null);
@@ -703,8 +725,24 @@ export function LiveKernelSimulator({
                 "--sim-border": themePreview.border
               }
             : isDark
-              ? { "--sim-bg": effectiveTheme?.themeColorDark ?? "#121316" }
-              : { "--sim-bg": effectiveTheme?.themeColorLight ?? "#ffffff" })
+              ? {
+                  "--sim-bg": effectiveTheme?.tokens?.dark?.["--background"] ?? effectiveTheme?.themeColorDark ?? "#121316",
+                  "--sim-surface": effectiveTheme?.tokens?.dark?.["--card"] ?? effectiveTheme?.themeColorDark ?? "#1c2433",
+                  "--sim-sidebar": effectiveTheme?.tokens?.dark?.["--sidebar"] ?? effectiveTheme?.tokens?.dark?.["--card"] ?? "#172030",
+                  "--sim-surface-2": effectiveTheme?.tokens?.dark?.["--accent"] ?? "rgba(255,255,255,0.10)",
+                  "--sim-ink": effectiveTheme?.tokens?.dark?.["--foreground"] ?? "#f3f5f8",
+                  "--sim-muted": effectiveTheme?.tokens?.dark?.["--muted-foreground"] ?? "#c5d3e8",
+                  "--sim-border": effectiveTheme?.tokens?.dark?.["--border"] ?? "rgba(255,255,255,0.16)"
+                }
+              : {
+                  "--sim-bg": effectiveTheme?.tokens?.light?.["--background"] ?? effectiveTheme?.themeColorLight ?? "#ffffff",
+                  "--sim-surface": effectiveTheme?.tokens?.light?.["--card"] ?? "#ffffff",
+                  "--sim-sidebar": effectiveTheme?.tokens?.light?.["--sidebar"] ?? "#f4f4f5",
+                  "--sim-surface-2": effectiveTheme?.tokens?.light?.["--accent"] ?? "rgba(0,0,0,0.06)",
+                  "--sim-ink": effectiveTheme?.tokens?.light?.["--foreground"] ?? "#18181b",
+                  "--sim-muted": effectiveTheme?.tokens?.light?.["--muted-foreground"] ?? "#52525b",
+                  "--sim-border": effectiveTheme?.tokens?.light?.["--border"] ?? "rgba(0,0,0,0.12)"
+                })
         }
       : { "--sim-accent": accentColor, "--sim-accent-ink": accentInk }
   ) as unknown as React.CSSProperties;
@@ -806,6 +844,19 @@ export function LiveKernelSimulator({
               <span className="sim-lbl-short">{liveAnim ? "动态" : "静态"}</span>
             </button>
           ) : null}
+          {hasShaders && pluginEnabled ? (
+            <button
+              type="button"
+              onClick={() => setPureScene((v) => !v)}
+              className={pureScene ? "active" : ""}
+              aria-pressed={pureScene}
+              title="隐藏所有界面卡片，全幅欣赏纯 3D 电影场景"
+            >
+              <Sparkles size={13} />
+              <span className="sim-lbl-full">{pureScene ? "退出纯享" : "纯享 3D"}</span>
+              <span className="sim-lbl-short">{pureScene ? "界面" : "纯享"}</span>
+            </button>
+          ) : null}
           <button type="button" onClick={() => setIsDark((v) => !v)}>
             {isDark ? <Moon size={13} /> : <Sun size={13} />}
             <span className="sim-lbl-full">{isDark ? "深色极性" : "浅色极性"}</span>
@@ -836,19 +887,21 @@ export function LiveKernelSimulator({
           ref={hostFrameRef}
           className={`sim-host-frame ${isDark ? "sim-dark" : "sim-light"} ${
             viewport === "mobile" ? "sim-mobile-frame" : "sim-desktop-frame"
-          } sim-layout-${layoutMode} sim-chat-${chatStyle} sim-home-${homeStyle} ${scopeClass}`}
+          } sim-layout-${layoutMode} sim-chat-${chatStyle} sim-home-${homeStyle} ${scopeClass} ${
+            pluginEnabled && effectiveShaderGlsl ? "sim-has-3d-bg" : ""
+          } ${pureScene ? "sim-pure-3d" : ""}`}
           style={simStyleVars}
         >
+          {pluginEnabled && effectiveShaderGlsl ? (
+            <ShaderPreviewLayer
+              glslSource={effectiveShaderGlsl}
+              isDark={isDark}
+              live={liveAnim}
+              onCompileError={setShaderError}
+            />
+          ) : null}
           {simSurface === "home" ? (
             <div className="sim-home-stage">
-              {pluginEnabled && effectiveShaderGlsl ? (
-                <ShaderPreviewLayer
-                  glslSource={effectiveShaderGlsl}
-                  isDark={isDark}
-                  live={liveAnim}
-                  onCompileError={setShaderError}
-                />
-              ) : null}
               <div className="sim-home-topbar">
                 <div className="sim-home-brand">
                   <span className="sim-home-dot" />
@@ -1096,15 +1149,6 @@ export function LiveKernelSimulator({
                     </header>
 
                     <div className="sim-timeline">
-                      {pluginEnabled && effectiveShaderGlsl ? (
-                        <ShaderPreviewLayer
-                          glslSource={effectiveShaderGlsl}
-                          isDark={isDark}
-                          live={liveAnim}
-                          onCompileError={setShaderError}
-                        />
-                      ) : null}
-
                       <div className="sim-timeline-content">
                         <div className="sim-msg-user">
                           验证当前插件对微内核区域的接管、包装与状态栏实时扩展效果
@@ -1378,6 +1422,14 @@ export function LiveKernelSimulator({
               ) : null}
             </>
           )}
+          {pureScene && pluginEnabled && effectiveShaderGlsl ? (
+            <div className="sim-pure-hud">
+              <span>{effectiveTheme?.name ?? manifest.name} · 纯 3D 视效</span>
+              <button type="button" onClick={() => setPureScene(false)}>
+                恢复界面预览
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

@@ -192,6 +192,11 @@ export class StudioDatabaseStore {
           clientTsx: seed.clientTsx,
           serverTs: seed.serverTs
         });
+        if (!compiled.ok || !compiled.clientMjs) {
+          throw new Error(
+            `Official seed ${seed.manifest.id}@${seed.manifest.version} client compile failed: ${compiled.errors.join("; ")}`
+          );
+        }
         const files: Record<string, OmniPackageFileEntry> = {
           "src/client.tsx": { encoding: "utf8", content: seed.clientTsx }
         };

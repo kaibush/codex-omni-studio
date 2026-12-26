@@ -136,268 +136,451 @@ vec3 acesFilm(vec3 x) {
 `;
 
 /**
- * 1. TRUE-3D GLACIER RECON (冰原行者 · 真 3D 追尾视角晶簇冰川峡谷 + 3D 装甲探测车 + 3D 球面激光雷达扫描)
+ * 1. TRUE-3D GLACIER RECON (冰原行者 2.0 · 明亮极地冰晶大片：Simplex 棱面冰川峡谷 + 六轮装甲探测车 + 全息 LiDAR 扫描 + 极光与冰巨星)
  */
 export const FRAG_3D_GLACIER_RECON = `
 ${GLSL_3D_COMMON}
 
-float iceTerrainH(vec2 xz) {
-  float roadMeander = sin(xz.y * 0.12) * 2.1;
-  float dx = abs(xz.x - roadMeander);
-  // Smooth glacial corridor flanked by towering faceted crystalline icebergs
-  float canyonWall = smoothstep(2.2, 8.8, dx);
-  float r1 = 1.0 - abs(vnoise2(xz * 0.16) - 0.5) * 2.0;
-  float r2 = 1.0 - abs(vnoise2(xz * 0.36 + vec2(3.2, 1.7)) - 0.5) * 2.0;
-  float spires = pow(r1, 1.8) * 6.4 + pow(r2, 1.5) * 1.9;
-  float floorRipple = (vnoise2(xz * 0.48) - 0.5) * 0.16;
-  return floorRipple + canyonWall * spires;
+// Exact piecewise-linear simplex barycentric noise -> razor-sharp flat triangular crystal facets!
+float triNoise(vec2 p) {
+  const float F2 = 0.36602540378; // 0.5*(sqrt(3)-1)
+  const float G2 = 0.21132486540; // (3-sqrt(3))/6
+  float s = (p.x + p.y) * F2;
+  vec2 i = floor(p + s);
+  float t = (i.x + i.y) * G2;
+  vec2 x0 = p - (i - t);
+  float m = step(x0.y, x0.x);
+  vec2 i1 = vec2(m, 1.0 - m);
+  vec2 x1 = x0 - i1 + G2;
+  vec2 x2 = x0 - 1.0 + 2.0 * G2;
+  vec3 w = vec3(0.0, 0.0, 0.0);
+  w.x = max(0.5 - dot(x0, x0), 0.0);
+  w.y = max(0.5 - dot(x1, x1), 0.0);
+  w.z = max(0.5 - dot(x2, x2), 0.0);
+  // Linear weight blend normalized -> piecewise linear barycentric interpolation on simplex triangles
+  vec3 h = vec3(hash12(i), hash12(i + i1), hash12(i + 1.0));
+  vec3 wn = w / max(w.x + w.y + w.z, 1e-5);
+  return dot(h, wn);
 }
 
-float sdRover3D(vec3 p, out float partId) {
-  partId = 1.0;
-  vec3 symP = vec3(abs(p.x), p.y, p.z);
+float crystalOct(vec2 p) {
+  return 1.0 - abs(triNoise(p) * 2.0 - 1.0);
+}
 
-  // Sleek cyber-armored wide chassis + raked canopy + twin roof rails
-  float lowerHull = sdRoundBox3(p - vec3(0.0, 0.34, 0.0), vec3(0.66, 0.15, 1.12), 0.06);
-  vec3 cabP = p - vec3(0.0, 0.55, 0.06);
-  cabP.z -= cabP.y * 0.6;
-  float cabin = sdRoundBox3(cabP, vec3(0.46, 0.14, 0.64), 0.05);
-  // Sleek radar mast & spinning turret head
-  float mast = sdBox3(p - vec3(0.0, 0.74, 0.05), vec3(0.04, 0.08, 0.04));
-  float turret = length(p - vec3(0.0, 0.83, 0.08)) - 0.095;
-  float body = min(smin(lowerHull, cabin, 0.06), min(mast, turret));
+vec2 voronoiFacet(vec2 x) {
+  vec2 n = floor(x);
+  vec2 f = fract(x);
+  vec2 mg = vec2(0.0);
+  vec2 mr = vec2(0.0);
+  float md = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 o = hash22(n + g);
+      vec2 r = g + (0.15 + 0.7 * o) - f;
+      float d = dot(r, r);
+      if (d < md) { md = d; mg = g; mr = r; }
+    }
+  }
+  float edgeD = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = mg + vec2(float(i), float(j));
+      vec2 o = hash22(n + g);
+      vec2 r = g + (0.15 + 0.7 * o) - f;
+      if (dot(r - mr, r - mr) > 0.00001) {
+        float d = dot(0.5 * (mr + r), normalize(r - mr));
+        edgeD = min(edgeD, d);
+      }
+    }
+  }
+  return vec2(hash12(n + mg), edgeD);
+}
 
-  // 6 armored polar wheels
-  float wDist = 1e5;
+float roadCenterX(float z) {
+  return sin(z * 0.032) * 5.0 + sin(z * 0.085 + 1.3) * 1.3;
+}
+
+float iceTerrainH(vec2 xz) {
+  float dx = abs(xz.x - roadCenterX(xz.y));
+  float corridor = smoothstep(20.0, 68.0, dx);
+
+  mat2 r1m = mat2(0.80, -0.60, 0.60, 0.80);
+  mat2 r2m = mat2(0.60, 0.80, -0.80, 0.60);
+  float c1 = crystalOct(xz * 0.030);
+  float c2 = crystalOct(r1m * xz * 0.068 + vec2(3.7, 1.2));
+  float c3 = crystalOct(r2m * xz * 0.14 + vec2(8.1, 5.4));
+  float ridge = pow(c1, 1.35) * 30.0 + pow(c2, 1.4) * 9.5 + pow(c3, 1.3) * 2.2;
+
+  // Far horizon peaks far ahead down the valley
+  float duneM = smoothstep(45.0, 140.0, xz.y) * (1.0 - corridor * 0.85);
+  float dunes = duneM * (0.8 + 2.6 * crystalOct(xz * vec2(0.016, 0.02) + vec2(1.7, 4.2)));
+  float farM = smoothstep(170.0, 320.0, xz.y);
+  float farPeak = pow(crystalOct(xz * vec2(0.011, 0.013) + vec2(2.3, 0.0)), 1.3);
+  float farH = farM * (10.0 + farPeak * 36.0);
+
+  float floorH = (vnoise2(xz * vec2(0.6, 0.4)) - 0.5) * 0.04;
+  return floorH + corridor * ridge + dunes + farH;
+}
+
+vec2 sdRover3D(vec3 p) {
+  vec3 s = vec3(abs(p.x), p.y, p.z);
+  float best = 1e5;
+  float id = 1.0;
+
+  vec3 hp = p - vec3(0.0, 0.66, 0.02);
+  float hull = sdRoundBox3(hp, vec3(0.78, 0.19, 1.36), 0.05);
+  hull = max(hull, dot(hp - vec3(0.0, -0.06, 1.26), normalize(vec3(0.0, 0.62, 0.78))));
+  hull = max(hull, dot(hp - vec3(0.0, 0.08, -1.28), normalize(vec3(0.0, 0.66, -0.75))));
+  best = hull; id = 1.0;
+
+  float skid = sdRoundBox3(p - vec3(0.0, 0.46, 0.05), vec3(0.70, 0.07, 1.18), 0.03);
+  if (skid < best) { best = skid; id = 2.0; }
+
   for (int i = -1; i <= 1; i++) {
-    float wz = float(i) * 0.68;
-    vec3 wp = symP - vec3(0.68, 0.21, wz);
-    float cyl = max(length(wp.yz) - 0.21, abs(wp.x) - 0.11);
-    wDist = min(wDist, cyl);
+    float wz = float(i) * 0.94;
+    vec3 fp = s - vec3(0.80, 0.83, wz);
+    // Curved fender lip following wheel arch radius (~0.47)
+    float rW = length(vec2(fp.y * 1.05, fp.z));
+    float fl = max(abs(rW - 0.47) - 0.035, abs(fp.x - 0.04) - 0.165);
+    fl = max(fl, -fp.y + 0.0);
+    fl = max(fl, abs(fp.z) - 0.48);
+    if (fl < best) { best = fl; id = 1.0; }
   }
 
-  // Twin cyberpunk rear light bar + glowing roof LiDAR emitter
-  float tailD = sdBox3(symP - vec3(0.42, 0.38, -1.11), vec3(0.18, 0.032, 0.025));
-  float lidarCore = length(p - vec3(0.0, 0.85, 0.14)) - 0.055;
+  vec3 cp = p - vec3(0.0, 0.98, -0.18);
+  cp.z += cp.y * 0.45;
+  float cab = sdRoundBox3(cp, vec3(0.60, 0.21, 0.72), 0.04);
+  cab = max(cab, abs(cp.x) - (0.61 - max(0.0, cp.y + 0.18) * 0.38));
+  cab = max(cab, dot(cp - vec3(0.0, 0.08, 0.62), normalize(vec3(0.0, 0.72, 0.69))));
+  cab = max(cab, dot(cp - vec3(0.0, 0.08, -0.62), normalize(vec3(0.0, 0.78, -0.62))));
+  if (cab < best) { best = cab; id = 1.0; }
 
-  float d = body;
-  if (wDist < d) { d = wDist; partId = 2.0; }
-  if (lidarCore < d) { d = lidarCore; partId = 3.0; }
-  if (tailD < d) { d = tailD; partId = 4.0; }
-  return d;
+  vec3 gp = cp - vec3(0.0, 0.045, 0.03);
+  float glass = sdRoundBox3(gp, vec3(0.615, 0.14, 0.56), 0.035);
+  glass = max(glass, abs(gp.x) - (0.63 - max(0.0, gp.y + 0.14) * 0.42));
+  if (glass < best) { best = glass; id = 5.0; }
+
+  float wing = sdRoundBox3(p - vec3(0.0, 1.02, -1.26), vec3(0.70, 0.03, 0.14), 0.015);
+  float wingLeg = sdBox3(s - vec3(0.52, 0.96, -1.24), vec3(0.025, 0.06, 0.05));
+  if (min(wing, wingLeg) < best) { best = min(wing, wingLeg); id = 1.0; }
+
+  float stripe = sdBox3(p - vec3(0.0, 0.78, 0.0), vec3(0.785, 0.018, 1.18));
+  float rail = sdBox3(s - vec3(0.34, 1.205, -0.22), vec3(0.014, 0.012, 0.34));
+  if (stripe < best) { best = stripe; id = 7.0; }
+  if (rail < best) { best = rail; id = 2.0; }
+
+  float tireD = 1e5;
+  float hubD = 1e5;
+  for (int i = -1; i <= 1; i++) {
+    float wz = float(i) * 0.94;
+    vec3 wp = s - vec3(0.84, 0.40, wz);
+    vec2 cp2 = vec2(length(wp.yz) - 0.40, abs(wp.x) - 0.135);
+    float tire = min(max(cp2.x, cp2.y), 0.0) + length(max(cp2, 0.0)) - 0.025;
+    tireD = min(tireD, tire);
+
+    vec2 rp = vec2(abs(length(wp.yz) - 0.25) - 0.018, abs(wp.x - 0.14) - 0.012);
+    hubD = min(hubD, min(max(rp.x, rp.y), 0.0) + length(max(rp, 0.0)));
+  }
+  if (tireD < best) { best = tireD; id = 2.0; }
+  if (hubD < best) { best = hubD; id = 6.0; }
+
+  float capD = 1e5;
+  for (int i = -1; i <= 1; i++) {
+    vec3 wp = s - vec3(0.84, 0.40, float(i) * 0.94);
+    capD = min(capD, max(length(wp.yz) - 0.215, abs(wp.x - 0.14) - 0.008));
+  }
+  if (capD < best) { best = capD; id = 2.0; }
+
+  float mast = sdBox3(p - vec3(0.0, 1.21, 0.38), vec3(0.04, 0.05, 0.04));
+  vec3 lp = p - vec3(0.0, 1.31, 0.38);
+  float puck = sdRoundBox3(lp, vec3(0.115, 0.065, 0.115), 0.03);
+  if (min(mast, puck) < best) { best = min(mast, puck); id = 1.0; }
+  if (lp.y > -0.018 && lp.y < 0.022 && puck < best + 0.004) { best = puck; id = 3.0; }
+
+  float tail = sdRoundBox3(p - vec3(0.0, 0.74, -1.355), vec3(0.62, 0.028, 0.025), 0.01);
+  if (tail < best) { best = tail; id = 4.0; }
+  float head = sdRoundBox3(s - vec3(0.48, 0.64, 1.335), vec3(0.19, 0.035, 0.04), 0.012);
+  if (head < best) { best = head; id = 8.0; }
+
+  return vec2(best, id);
 }
 
-vec3 terrainNormal(vec2 xz) {
-  vec2 e = vec2(0.07, 0.0);
-  float h = iceTerrainH(xz);
-  return normalize(vec3(h - iceTerrainH(xz + e.xy), 0.14, h - iceTerrainH(xz + e.yx)));
+vec2 mapScene(vec3 pos, vec3 roverPos, float roverYaw, float roverPitch) {
+  float h = iceTerrainH(pos.xz);
+  float dTerr = (pos.y - h) * 0.42;
+  vec3 toR = pos - roverPos;
+  float dRover = 1e4;
+  float partId = 0.0;
+  if (dot(toR, toR) < 11.0) {
+    vec3 lp = toR;
+    lp.xz = rot2(-roverYaw) * lp.xz;
+    lp.yz = rot2(roverPitch) * lp.yz;
+    vec2 r = sdRover3D(lp);
+    dRover = r.x;
+    partId = r.y;
+  }
+  return dRover < dTerr ? vec2(dRover, 10.0 + partId) : vec2(dTerr, 1.0);
+}
+
+vec3 terrainNormal(vec2 xz, float t) {
+  float e = clamp(t * 0.0015, 0.02, 0.08);
+  float hL = iceTerrainH(xz - vec2(e, 0.0));
+  float hR = iceTerrainH(xz + vec2(e, 0.0));
+  float hD = iceTerrainH(xz - vec2(0.0, e));
+  float hU = iceTerrainH(xz + vec2(0.0, e));
+  return normalize(vec3(hL - hR, 2.0 * e, hD - hU));
 }
 
 void main() {
-  vec2 p = aspectUv(v_uv);
-  float speed = 2.5 + u_energy * 1.4;
+  float aspect = u_resolution.x / max(1.0, u_resolution.y);
+  vec2 p = (v_uv - 0.5) * vec2(aspect, 1.0);
+  float portrait = clamp((1.30 - aspect) / 0.85, 0.0, 1.0);
+
+  float speed = 2.8 + u_energy * 1.0;
   float travelZ = u_time * speed;
-  vec2 ptr = (u_pointer - 0.5) * 0.32;
 
-  float roverZ = travelZ + 4.3;
-  float roverX = sin(roverZ * 0.12) * 2.1;
+  float roverZ = travelZ + 18.0;
+  float roverX = roadCenterX(roverZ);
   float roverY = iceTerrainH(vec2(roverX, roverZ));
-  float aheadX = sin((roverZ + 1.0) * 0.12) * 2.1;
-  float aheadY = iceTerrainH(vec2(aheadX, roverZ + 1.0));
+  float aheadX = roadCenterX(roverZ + 1.8);
+  float aheadY = iceTerrainH(vec2(aheadX, roverZ + 1.8));
   vec3 roverPos = vec3(roverX, roverY, roverZ);
-  float roverYaw = atan(aheadX - roverX, 1.0);
-  float roverPitch = atan(aheadY - roverY, 1.0) * 0.65;
+  float roverYaw = atan(aheadX - roverX, 1.8);
+  float roverPitch = -atan(aheadY - roverY, 1.8) * 0.6;
 
-  // Hero 3D chase camera framing rover in lower-left/center & soaring ice cathedrals ahead
+  // Camera strictly above road corridor, analytic exact 2-axis aim at rover
+  vec2 ptr = (u_pointer - 0.5) * 0.06;
+  float camBack = mix(8.2, 12.2, portrait);
+  float camSide = mix(-7.8, 0.0, portrait);
   vec3 ro = vec3(
-    sin(travelZ * 0.12) * 2.1 - 0.68 + ptr.x * 1.4,
-    iceTerrainH(vec2(roverX, travelZ)) + 1.95 + sin(u_time * 0.35) * 0.10 + ptr.y * 0.6,
-    travelZ
+    roverX + camSide + ptr.x * 2.0,
+    roverY + mix(2.45, 3.1, portrait) + ptr.y * 1.5,
+    roverZ - camBack
   );
-  vec3 ta = vec3(roverX + 0.32, roverY + 0.88, roverZ + 6.8);
-  vec3 fw = normalize(ta - ro);
+  float targetU = mix(0.31, 0.50, portrait);
+  float targetV = mix(0.21, 0.20, portrait);
+  float focal = mix(1.30, 1.42, portrait);
+
+  vec3 vRover = normalize(roverPos + vec3(0.0, 0.70, 0.0) - ro);
+  // Start from rover direction, rotate in azimuth/elevation to place rover at target UV
+  vec3 fw = vRover;
+  {
+    vec3 rt0 = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+    vec3 up0 = cross(rt0, fw);
+    float z0 = dot(vRover, fw);
+    float curU = 0.5 + (dot(vRover, rt0) / z0) * focal / aspect;
+    float curV = 0.5 + (dot(vRover, up0) / z0) * focal;
+    // Rotate around Y (azimuth) and local right axis (elevation)
+    float yawAng = atan((targetU - curU) * aspect / focal, 1.0);
+    fw = normalize(vec3(fw.x * cos(yawAng) + fw.z * sin(yawAng), fw.y, -fw.x * sin(yawAng) + fw.z * cos(yawAng)));
+    vec3 rt1 = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+    float pitchAng = -atan((targetV - curV) / focal, 1.0);
+    // Pitch up/down around rt1: y increases => target lower means pitch down (pitchAng negative? check: if curV > targetV, rover too high, pitch camera up => up increases curV)
+    float pAng = atan((curV - targetV) / focal, 1.0);
+    float cp = cos(pAng), sp = sin(pAng);
+    vec3 up1 = cross(rt1, fw);
+    fw = normalize(fw * cp + up1 * sp);
+  }
   vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
   vec3 up = cross(rt, fw);
-  vec3 rd = normalize(fw * 1.40 + rt * p.x + up * p.y);
+  vec3 rd = normalize(fw * focal + rt * p.x + up * p.y);
 
-  // Polar fantasy sky + aurora + giant ringed ice planet
-  float skyT = clamp(rd.y * 1.9 + 0.15, 0.0, 1.0);
-  vec3 dSky = mix(vec3(0.05, 0.16, 0.28), vec3(0.012, 0.028, 0.08), pow(skyT, 0.65));
-  vec3 lSky = mix(vec3(0.70, 0.86, 0.96), vec3(0.92, 0.96, 1.00), pow(skyT, 0.6));
-  vec3 skyCol = mix(lSky, dSky, u_dark);
+  // Sun placed in upper sky ahead-left so it's visible in the valley opening
+  vec3 sunDir = normalize(mix(vec3(0.05, 0.28, 0.96), vec3(0.02, 0.36, 0.93), portrait));
+  float sunAmt = max(dot(rd, sunDir), 0.0);
 
-  if (rd.y > -0.05) {
-    vec2 skyUv = rd.xz / max(0.18, rd.y + 0.22);
-    float aurWave = sin(skyUv.x * 1.3 + u_time * 0.18) * 0.6 + fbm2(skyUv * 0.42 + vec2(0.0, u_time * 0.05)) * 1.3;
-    float aurBand = exp(-abs(skyUv.y * 0.42 - 1.15 + aurWave * 0.32) * 2.8) * smoothstep(0.0, 0.30, rd.y);
-    vec3 aurC = mix(vec3(0.10, 0.78, 0.76), vec3(0.46, 0.34, 0.88), clamp(rd.y * 2.2, 0.0, 1.0));
-    skyCol += aurC * aurBand * mix(0.28, 0.65, u_dark);
+  // Sky: luminous azure day vs vivid polar blue-hour (not dark!)
+  vec3 skyTopL = vec3(0.03, 0.30, 0.74);
+  vec3 skyHorL = vec3(0.52, 0.80, 0.98);
+  vec3 skyTopD = vec3(0.03, 0.14, 0.38);
+  vec3 skyHorD = vec3(0.17, 0.46, 0.76);
+  float skyT = clamp(rd.y * 2.6, 0.0, 1.0);
+  vec3 skyL = mix(skyHorL, skyTopL, pow(skyT, 0.70));
+  vec3 skyD = mix(skyHorD, skyTopD, pow(skyT, 0.68));
+  vec3 skyCol = mix(skyL, skyD, u_dark);
+
+  skyCol += mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.88, 0.68), u_dark) * (
+    smoothstep(0.99972, 0.99986, sunAmt) * 1.35 + pow(sunAmt, 140.0) * 0.32 + pow(sunAmt, 18.0) * 0.18 + pow(sunAmt, 4.0) * 0.07
+  );
+
+  // Wispy high cirrus
+  if (rd.y > 0.01) {
+    vec2 cp = rd.xz / (rd.y + 0.22);
+    float cl = fbm2(cp * vec2(1.2, 4.5) + vec2(u_time * 0.01, 0.0));
+    float cloud = smoothstep(0.56, 0.85, cl) * smoothstep(0.01, 0.18, rd.y);
+    skyCol = mix(skyCol, mix(vec3(1.0), vec3(0.72, 0.90, 1.0), u_dark), cloud * 0.48);
   }
 
-  // Ringed Ice Giant centered cleanly in upper-right sky
-  vec3 moonDir = normalize(vec3(0.26, 0.26, 0.93));
-  if (dot(rd, moonDir) > 0.90) {
+  // Aurora curtains sweeping across upper sky
+  if (rd.y > 0.02) {
+    vec2 au = rd.xz / (rd.y + 0.48);
+    float w = fbm2(au * vec2(0.85, 1.8) + vec2(u_time * 0.04, u_time * 0.02)) * 2.2;
+    float b1 = exp(-pow((au.y - 0.82 + w * 0.22 - sin(au.x * 1.5 + u_time * 0.15) * 0.18) * 5.6, 2.0));
+    float b2 = exp(-pow((au.y - 1.26 + w * 0.20 + sin(au.x * 1.1 - u_time * 0.12) * 0.20) * 6.8, 2.0));
+    float rays = pow(0.5 + 0.5 * sin(au.x * 56.0 + w * 7.0), 2.0) * 0.6 + 0.4;
+    vec3 aurCol = mix(vec3(0.06, 0.88, 0.62), vec3(0.36, 0.44, 0.98), clamp(au.y - 0.65, 0.0, 1.0));
+    skyCol += aurCol * (b1 + b2 * 0.65) * rays * smoothstep(0.02, 0.24, rd.y) * mix(0.32, 0.95, u_dark);
+  }
+
+  // Ringed ice giant
+  vec3 moonDir = normalize(mix(vec3(0.16, 0.20, 0.96), vec3(0.24, 0.28, 0.93), portrait));
+  if (dot(rd, moonDir) > 0.955) {
     vec3 mRt = normalize(cross(moonDir, vec3(0.0, 1.0, 0.0)));
     vec3 mUp = cross(mRt, moonDir);
-    vec2 mLocal = vec2(dot(rd - moonDir, mRt), dot(rd - moonDir, mUp));
+    vec2 mLocal = vec2(dot(rd, mRt), dot(rd, mUp));
     float mr = length(mLocal);
-    float mDisc = smoothstep(0.115, 0.110, mr);
-    float crescent = smoothstep(-0.07, 0.10, mLocal.x * 0.75 + mLocal.y * 0.65);
-    vec2 mRingP = rot2(-0.32) * mLocal;
-    float ringBand = exp(-abs(length(vec2(mRingP.x, mRingP.y * 4.2)) - 0.185) * 62.0) * (1.0 - mDisc * step(0.0, mRingP.y));
-    vec3 dMoon = mix(vec3(0.06, 0.14, 0.26), vec3(0.68, 0.90, 1.00), crescent);
-    vec3 lMoon = mix(vec3(0.46, 0.66, 0.86), vec3(0.92, 0.97, 1.00), crescent);
-    skyCol = mix(skyCol, mix(lMoon, dMoon, u_dark), mDisc * 0.88);
-    skyCol += mix(vec3(0.16, 0.52, 0.82), vec3(0.66, 0.94, 1.00), u_dark) * ringBand * 0.75;
+    float mDisc = smoothstep(0.046, 0.0435, mr);
+    float bands = 0.5 + 0.5 * sin(mLocal.y * 230.0 + sin(mLocal.x * 60.0) * 0.8);
+    float lit = clamp(0.68 - mLocal.x * 11.0 + mLocal.y * 4.0, 0.20, 1.0);
+    vec2 rp = rot2(-0.32) * mLocal;
+    float ringR = length(vec2(rp.x, rp.y * 4.5));
+    float ringBand = exp(-abs(ringR - 0.078) * 170.0) * 0.75 + exp(-abs(ringR - 0.095) * 200.0) * 0.45;
+    float ringFront = max(step(0.0, rp.y), 1.0 - mDisc);
+    vec3 lMoon = mix(vec3(0.20, 0.54, 0.90), vec3(0.96, 0.99, 1.0), bands) * lit;
+    vec3 dMoon = mix(vec3(0.38, 0.72, 1.0), vec3(0.96, 0.99, 1.0), bands) * lit;
+    skyCol = mix(skyCol, mix(lMoon, dMoon, u_dark), mDisc * 0.96);
+    skyCol += mix(vec3(0.38, 0.72, 0.98), vec3(0.70, 0.94, 1.0), u_dark) * ringBand * ringFront * 0.7;
   }
 
-  // High-precision Lipschitz-safe 3D raymarch + binary bisection refinement (zero cliff banding!)
-  float t = 0.4;
-  float prevT = 0.4;
-  float maxT = 46.0;
-  float hitType = 0.0;
-  float roverPart = 0.0;
-  vec3 hitPos = vec3(0.0);
-
-  vec3 lidarOrigin = roverPos + vec3(0.0, 0.86, 0.14);
-  float scanPeriod = 3.0 / (1.0 + u_energy * 0.35);
-  float scanPhase = fract(u_time / scanPeriod);
-  float scanRadius = 1.6 + scanPhase * 28.0;
-  float scanStrength = (1.0 - scanPhase * 0.78) * smoothstep(0.0, 0.05, scanPhase);
-
-  vec3 volGlow = vec3(0.0);
-  vec3 scanDir = normalize(vec3(sin(roverYaw + sin(u_time * 1.15) * 0.32), -0.05 + sin(u_time * 0.8) * 0.07, cos(roverYaw)));
-
-  for (int i = 0; i < 64; i++) {
+  // Raymarch
+  float t = 0.5;
+  float maxT = 320.0;
+  float hitId = 0.0;
+  for (int i = 0; i < 116; i++) {
     vec3 pos = ro + rd * t;
-    float h = iceTerrainH(pos.xz);
-    float dTerr = (pos.y - h) * 0.32;
-
-    float dRover = 1e5;
-    float rp = 0.0;
-    vec3 toRover = pos - roverPos;
-    if (dot(toRover, toRover) < 4.5) {
-      vec3 localP = toRover;
-      localP.xz = rot2(-roverYaw) * localP.xz;
-      localP.yz = rot2(roverPitch) * localP.yz;
-      dRover = sdRover3D(localP, rp);
-    }
-
-    // Accumulate volumetric LiDAR fan + glowing 3D scan dome shell in the cold air!
-    vec3 fromLidar = pos - lidarOrigin;
-    float dLidar = length(fromLidar);
-    if (dLidar > 0.3 && dLidar < 30.0) {
-      float align = dot(fromLidar / dLidar, scanDir);
-      float cone = smoothstep(0.86, 0.985, align) * exp(-dLidar * 0.08);
-      float domeAir = exp(-abs(dLidar - scanRadius) * 2.4) * scanStrength * smoothstep(-0.2, 0.3, fromLidar.z / dLidar);
-      volGlow += vec3(0.12, 0.94, 0.98) * (cone * 0.028 + domeAir * 0.036);
-    }
-
-    float d = min(dTerr, dRover);
-    if (d < 0.014 + t * 0.0025) {
-      hitType = (dRover < dTerr) ? 2.0 : 1.0;
-      roverPart = rp;
-      if (hitType < 1.5) {
-        // 4-step bisection eliminates all horizontal cliff-slice banding cleanly
-        float lo = prevT;
-        float hi = t;
-        for (int b = 0; b < 4; b++) {
-          float mid = 0.5 * (lo + hi);
-          vec3 mp = ro + rd * mid;
-          if (mp.y - iceTerrainH(mp.xz) < 0.0) hi = mid;
-          else lo = mid;
-        }
-        t = 0.5 * (lo + hi);
-      }
-      hitPos = ro + rd * t;
-      break;
-    }
-    prevT = t;
-    t += clamp(d, 0.035 + t * 0.007, 0.62);
+    vec2 dm = mapScene(pos, roverPos, roverYaw, roverPitch);
+    float eps = 0.0025 + t * 0.00075;
+    if (dm.x < eps) { hitId = dm.y; break; }
+    t += clamp(dm.x * 0.76, 0.018 + t * 0.0028, 1.45);
     if (t > maxT) break;
   }
 
+  float scanPhase = fract(u_time / 3.8 + 0.18);
+  float scanRadius = 2.5 + scanPhase * 52.0;
+  float scanFade = pow(1.0 - scanPhase, 1.2) * smoothstep(0.0, 0.03, scanPhase);
+  vec3 scanCyan = mix(vec3(0.0, 0.42, 0.94), vec3(0.16, 0.92, 1.0), u_dark);
   vec3 col = skyCol;
-  vec3 sunDir = normalize(vec3(0.45, 0.42, 0.78));
-  vec3 scanCyan = mix(vec3(0.00, 0.52, 0.92), vec3(0.16, 0.98, 0.96), u_dark);
 
-  if (hitType > 1.5) {
-    vec3 localP = hitPos - roverPos;
-    localP.xz = rot2(-roverYaw) * localP.xz;
-    localP.yz = rot2(roverPitch) * localP.yz;
-    float tmp;
-    vec2 e = vec2(0.01, 0.0);
-    vec3 n = normalize(vec3(
-      sdRover3D(localP + e.xyy, tmp) - sdRover3D(localP - e.xyy, tmp),
-      sdRover3D(localP + e.yxy, tmp) - sdRover3D(localP - e.yxy, tmp),
-      sdRover3D(localP + e.yyx, tmp) - sdRover3D(localP - e.yyx, tmp)
+  if (hitId > 9.5) {
+    float pid = hitId - 10.0;
+    vec3 lp = (ro + rd * t) - roverPos;
+    lp.xz = rot2(-roverYaw) * lp.xz;
+    lp.yz = rot2(roverPitch) * lp.yz;
+    vec2 e = vec2(0.004, 0.0);
+    vec3 nL = normalize(vec3(
+      sdRover3D(lp + e.xyy).x - sdRover3D(lp - e.xyy).x,
+      sdRover3D(lp + e.yxy).x - sdRover3D(lp - e.yxy).x,
+      sdRover3D(lp + e.yyx).x - sdRover3D(lp - e.yyx).x
     ));
+    vec3 n = nL;
     n.xz = rot2(roverYaw) * n.xz;
-    float diff = max(dot(n, sunDir), 0.0);
-    float rim = pow(1.0 - max(dot(n, -rd), 0.0), 2.5);
-    if (roverPart > 3.5) {
-      col = vec3(2.2, 0.32, 0.10);
-    } else if (roverPart > 2.5) {
-      col = scanCyan * 2.2;
-    } else if (roverPart > 1.5) {
-      col = vec3(0.05, 0.07, 0.10) + scanCyan * rim * 0.45;
+    n.yz = rot2(-roverPitch) * n.yz;
+    float ndl = max(dot(n, sunDir), 0.0);
+    float skyAmb = 0.45 + 0.55 * clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+    float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+    float spec = pow(max(dot(reflect(-sunDir, n), -rd), 0.0), 48.0);
+    vec3 skyRefl = mix(vec3(0.72, 0.90, 1.0), vec3(0.24, 0.56, 0.90), u_dark);
+
+    if (pid > 7.5) {
+      col = vec3(1.0, 0.97, 0.86) * 1.9;
+    } else if (pid > 6.5) {
+      col = vec3(0.96, 0.32, 0.06) * (0.65 + 0.5 * ndl) + vec3(0.5, 0.2, 0.0) * spec;
+    } else if (pid > 5.5) {
+      col = mix(vec3(0.06, 0.60, 1.0), vec3(0.20, 0.95, 1.0), u_dark) * 1.2;
+    } else if (pid > 4.5) {
+      col = mix(vec3(0.03, 0.11, 0.22), vec3(0.05, 0.20, 0.34), u_dark) + skyRefl * (0.24 + fres * 0.7) + vec3(1.0) * spec * 0.85;
+    } else if (pid > 3.5) {
+      col = vec3(0.95, 0.06, 0.08) * 1.35;
+    } else if (pid > 2.5) {
+      col = vec3(0.12, 0.90, 1.0) * 1.6;
+    } else if (pid > 1.5) {
+      col = vec3(0.06, 0.08, 0.12) * (0.55 + 0.85 * ndl) + scanCyan * fres * 0.3;
     } else {
-      vec3 armor = mix(vec3(0.14, 0.22, 0.34), vec3(0.09, 0.14, 0.22), u_dark);
-      col = armor * (0.42 + 0.75 * diff) + scanCyan * rim * 0.68;
+      // Deep arctic cobalt-blue metallic body -> crisp dark-blue contrast on snow!
+      vec3 paint = mix(vec3(0.07, 0.26, 0.60), vec3(0.14, 0.46, 0.86), ndl);
+      col = paint * (0.55 * skyAmb + 0.65 * ndl) + skyRefl * fres * 0.35 + vec3(1.0) * spec * 0.55;
+      // Pearl white roof plate highlight + cyan LED strip
+      col = mix(col, (mix(vec3(0.94,0.98,1.0), vec3(0.68,0.88,1.0), u_dark)), smoothstep(0.88, 0.96, n.y) * 0.8);
+      float ledLine = exp(-abs(lp.y - 0.83) * 150.0) * smoothstep(0.78, 0.82, abs(lp.x));
+      col += scanCyan * ledLine * 1.2;
     }
-  } else if (hitType > 0.5) {
-    vec3 n = terrainNormal(hitPos.xz);
-    float diff = max(dot(n, sunDir), 0.0);
-    float fresnel = pow(1.0 - max(dot(n, -rd), 0.0), 2.8);
-    float spec = pow(max(dot(reflect(-sunDir, n), -rd), 0.0), 24.0);
+  } else if (hitId > 0.5) {
+    vec3 hp = ro + rd * t;
+    vec3 n = terrainNormal(hp.xz, t);
+    float ndl = max(dot(n, sunDir), 0.0);
+    float skyAmb = 0.35 + 0.65 * clamp(n.y, 0.0, 1.0);
+    float fres = pow(1.0 - max(dot(n, -rd), 0.0), 4.0);
+    float spec = pow(max(dot(reflect(-sunDir, n), -rd), 0.0), 72.0);
+    float distRoad = abs(hp.x - roadCenterX(hp.z));
 
-    float iceCrest = smoothstep(0.4, 4.6, hitPos.y);
-    vec3 dBase = mix(vec3(0.025, 0.08, 0.16), vec3(0.18, 0.48, 0.72), diff * 0.72 + iceCrest * 0.38);
-    // Crisp glacial sapphire shadows vs luminous snow-ice facets in Light mode
-    vec3 lBase = mix(vec3(0.20, 0.38, 0.62), vec3(0.84, 0.93, 0.99), diff * 0.65 + iceCrest * 0.38);
-    vec3 iceCol = mix(lBase, dBase, u_dark);
+    vec2 vf = voronoiFacet(rot2(0.42) * hp.xz * 0.10);
+    // Flat-shaded crystal facets: strong contrast between sapphire-blue shadow facets and snow-white sunlit facets!
+    vec3 shadowL = mix(vec3(0.06, 0.32, 0.68), vec3(0.16, 0.52, 0.84), vf.x);
+    vec3 litSnowL = vec3(0.97, 0.99, 1.0);
+    vec3 iceL = mix(shadowL, litSnowL, smoothstep(0.34, 0.66, ndl));
+    // Turquoise subsurface scattering on shaded steep faces
+    iceL += vec3(0.02, 0.42, 0.52) * (1.0 - n.y) * 0.20;
 
-    iceCol += mix(vec3(0.16, 0.52, 0.86), vec3(0.46, 0.88, 1.00), u_dark) * (fresnel * 0.45 + spec * 0.55);
+    vec3 shadowD = mix(vec3(0.04, 0.14, 0.32), vec3(0.07, 0.26, 0.50), vf.x);
+    vec3 litD = vec3(0.32, 0.64, 0.92);
+    vec3 iceD = mix(shadowD, litD, smoothstep(0.28, 0.74, ndl));
+    iceD += vec3(0.02, 0.40, 0.52) * (1.0 - n.y) * 0.18;
 
-    // 3D Volumetric Headlight Beam + Blazing 3D Spherical LiDAR Scan Wave illuminating 3D Iceberg Mesh!
-    vec3 toHit = hitPos - lidarOrigin;
-    float distR = length(toHit);
-    float headSpot = smoothstep(0.84, 0.975, dot(toHit / max(0.01, distR), scanDir)) * exp(-distR * 0.085);
+    vec3 iceCol = mix(iceL, iceD, u_dark);
 
-    float waveShell = exp(-abs(distR - scanRadius) * 1.45) * scanStrength * step(0.5, distR);
-    float trailWake = smoothstep(scanRadius - 8.5, scanRadius, distR) * step(distR, scanRadius) * scanStrength * 0.62;
-    float gridX = exp(-abs(fract(hitPos.x * 0.85) - 0.5) * 22.0);
-    float gridZ = exp(-abs(fract(hitPos.z * 0.85) - 0.5) * 22.0);
-    float elevContour = exp(-abs(fract(hitPos.y * 1.55) - 0.5) * 20.0);
-    float holoMesh = max(max(gridX, gridZ) * 0.72, elevContour * 1.35);
+    iceCol += mix(vec3(1.0, 0.97, 0.9), vec3(0.62, 0.92, 1.0), u_dark) * (spec * 0.42 + fres * 0.18);
+    float sparkle = pow(hash12(floor(hp.xz * 26.0)), 36.0) * ndl * smoothstep(0.85, 0.98, n.y) * exp(-t * 0.02);
+    iceCol += vec3(1.0) * sparkle * 0.8;
 
-    vec3 scanHighlight = scanCyan * (
-      waveShell * (1.05 + 1.95 * holoMesh)
-      + trailWake * holoMesh * 1.25
-      + headSpot * (0.48 + 0.90 * holoMesh)
-    );
-    iceCol = mix(
-      mix(iceCol, scanCyan * 0.95, clamp(waveShell * 0.78 + trailWake * holoMesh * 0.62, 0.0, 0.86)),
-      iceCol + scanHighlight,
-      u_dark
-    );
+    vec3 toR = hp - (roverPos + vec3(0.0, 0.05, 0.0));
+    toR.xz = rot2(-roverYaw) * toR.xz;
+    float roverAO = exp(-(toR.x * toR.x / 1.9 + toR.z * toR.z / 3.6));
+    iceCol *= (1.0 - roverAO * 0.65);
 
-    // Red brake light reflection on frozen floor behind rover
-    vec3 behindR = hitPos - (roverPos + vec3(0.0, 0.1, -1.35));
-    float tailRefl = exp(-dot(behindR.xz, behindR.xz) * 1.1) * (1.0 - iceCrest);
-    iceCol += vec3(1.0, 0.26, 0.10) * tailRefl * 0.48;
+    vec2 tailP = (hp - roverPos).xz - vec2(0.0, -2.1);
+    iceCol += vec3(1.0, 0.18, 0.22) * exp(-dot(tailP, tailP) * 1.2) * mix(0.22, 0.5, u_dark);
+    vec2 headP = (hp - roverPos).xz - vec2(0.3, 3.6);
+    iceCol += vec3(1.0, 0.95, 0.80) * exp(-dot(headP, headP) * 0.09) * mix(0.12, 0.42, u_dark);
 
-    float fog = 1.0 - exp(-t * t * mix(0.00052, 0.0011, u_dark));
-    col = mix(iceCol, skyCol, clamp(fog, 0.0, 1.0));
+    vec2 rel = hp.xz - roverPos.xz;
+    float rDist = length(rel);
+    float ringWave = exp(-abs(rDist - scanRadius) * 2.8) * scanFade;
+    float ringHalo = exp(-abs(rDist - scanRadius) * 0.55) * scanFade * 0.25;
+    float secondRing = exp(-abs(rDist - scanRadius * 0.84) * 4.0) * scanFade * 0.6;
+    float ang = atan(rel.y, rel.x);
+    float spokes = exp(-abs(fract(ang * 4.77 + 0.5) - 0.5) * 140.0) * smoothstep(scanRadius - 10.0, scanRadius, rDist) * step(rDist, scanRadius) * scanFade * 0.42;
+    vec3 holoInk = mix(vec3(0.0, 0.28, 0.86), vec3(0.14, 0.92, 1.0), u_dark);
+    float scanAmt = ringWave * 1.2 + ringHalo + secondRing + spokes;
+    iceCol = mix(iceCol, holoInk, clamp(scanAmt * mix(0.88, 0.95, u_dark), 0.0, 0.95));
+
+    vec3 hazeCol = mix(vec3(0.56, 0.80, 0.98), vec3(0.18, 0.44, 0.70), u_dark);
+    float fog = 1.0 - exp(-max(0.0, t - 40.0) * 0.0058);
+    col = mix(iceCol, hazeCol, clamp(fog, 0.0, 0.72));
   }
 
-  col += volGlow * mix(0.55, 1.0, u_dark);
-  col = acesFilm(col);
-  col += (ign(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5) * 0.016;
+  // Diamond ice dust motes
+  for (int k = 1; k <= 2; k++) {
+    float fk = float(k);
+    vec2 uvLayer = p * (7.0 + fk * 5.0) + vec2(fk * 13.7 - u_time * (0.22 + fk * 0.1), -u_time * 0.36);
+    vec2 cell = floor(uvLayer);
+    vec2 gv = fract(uvLayer) - 0.5;
+    float h = hash12(cell + fk * 31.0);
+    if (h > 0.93) {
+      vec2 off = (hash22(cell + fk) - 0.5) * 0.5;
+      float d = length(gv - off);
+      float mote = exp(-d * d * 220.0) * (0.55 + 0.45 * sin(u_time * 3.0 + h * 40.0));
+      col += mix(vec3(1.0, 0.98, 0.92), vec3(0.45, 0.95, 1.0), u_dark) * mote * 0.4;
+    }
+  }
 
-  float alpha = clamp(mix(0.80, 0.95, u_dark) * (0.58 + 0.42 * smoothstep(0.95, 0.25, v_uv.y)), 0.0, 0.95);
-  gl_FragColor = vec4(col * alpha, alpha);
+  float vig = 1.0 - dot(p * 0.42, p * 0.42) * 0.18;
+  col *= vig;
+  col = acesFilm(col * 1.15);
+  col += (ign(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5) * 0.01;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
+
 `;
 
 /**
