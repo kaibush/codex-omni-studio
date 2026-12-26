@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { loadCompiledClientPluginModule } from "./runtime-loader";
+import { isSoftwareWebGL } from "./SpecimenStage";
 
 const STUDIO_VERT_SRC = `
 attribute vec2 a_pos;
@@ -131,16 +132,26 @@ function ShaderPreviewLayer({
     const prefersReduced =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const isSoftGl = typeof window !== "undefined" && isSoftwareWebGL();
+    const shouldAnimate = !prefersReduced && !isSoftGl;
 
     let disposed = false;
     let rafId = 0;
+    let lastDraw = 0;
     const isNarrow = typeof window !== "undefined" && window.innerWidth <= 767;
     const startMs = performance.now();
+    const minIntervalMs = 1000 / 24;
     const render = (now = performance.now()) => {
       if (disposed || gl.isContextLost()) return;
-      const scale = isNarrow ? 0.6 : 0.72;
-      const maxW = isNarrow ? 400 : 540;
-      const maxH = isNarrow ? 280 : 360;
+      if (shouldAnimate) {
+        rafId = window.requestAnimationFrame(render);
+        if (document.hidden) return;
+        if (now - lastDraw < minIntervalMs && lastDraw !== 0) return;
+      }
+      lastDraw = now;
+      const scale = isNarrow || isSoftGl ? 0.58 : 0.72;
+      const maxW = isNarrow || isSoftGl ? 400 : 520;
+      const maxH = isNarrow || isSoftGl ? 280 : 340;
       const w = Math.max(180, Math.min(maxW, Math.round((canvas.clientWidth || 360) * scale)));
       const h = Math.max(140, Math.min(maxH, Math.round((canvas.clientHeight || 260) * scale)));
       if (canvas.width !== w || canvas.height !== h) {
@@ -151,14 +162,11 @@ function ShaderPreviewLayer({
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(uRes, canvas.width, canvas.height);
-      gl.uniform1f(uTime, prefersReduced ? 4.2 : (now - startMs) * 0.001 + 4.2);
+      gl.uniform1f(uTime, shouldAnimate ? (now - startMs) * 0.001 + 4.2 : 4.2);
       gl.uniform1f(uDark, isDark ? 1.0 : 0.0);
       gl.uniform1f(uEnergy, 0.45);
       gl.uniform2f(uPtr, 0.5, 0.5);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!prefersReduced) {
-        rafId = window.requestAnimationFrame(render);
-      }
     };
     render();
 

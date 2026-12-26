@@ -210,13 +210,159 @@ function PackageArtPreview({
   isDark: boolean;
   highRes?: boolean;
 }) {
-  // Real 3D WebGL Shader Themes
+  // Real 3D WebGL Shader Themes (grid cards use instant cached baked posters for 60fps scrolling)
   if ((pkg.kind === "theme" || pkg.category === "theme-shader") && pkg.manifest.contributes.shaders.length > 0) {
-    return <SpecimenShaderCanvas glslSource={resolvePackageShader(pkg)} isDark={isDark} highRes={highRes} />;
+    return (
+      <SpecimenShaderCanvas
+        glslSource={resolvePackageShader(pkg)}
+        isDark={isDark}
+        highRes={highRes}
+        staticMode={!highRes}
+      />
+    );
   }
 
-  // Editorial Print Theme (Kyoto)
-  if (pkg.id.includes("kyoto") || pkg.kind === "theme") {
+  // Official / Custom Theme Package Preview (renders true theme palette & mini-shell)
+  if (pkg.kind === "theme") {
+    const t = pkg.manifest.contributes.themes[0];
+    if (t && !pkg.id.includes("kyoto-editorial-suite")) {
+      return (
+        <div
+          className="mock-art-inner"
+          aria-hidden="true"
+          style={{
+            background: t.preview.canvas,
+            padding: "16px",
+            display: "flex",
+            alignItems: "stretch",
+            justifyContent: "center"
+          }}
+        >
+          <div
+            style={{
+              width: "100%",
+              borderRadius: "14px",
+              border: `1px solid ${t.preview.border}`,
+              background: t.preview.surface,
+              display: "flex",
+              gap: "10px",
+              padding: "10px",
+              overflow: "hidden",
+              boxShadow: "0 10px 26px -14px rgba(0,0,0,0.35)"
+            }}
+          >
+            <div
+              style={{
+                width: "28%",
+                borderRadius: "10px",
+                background: t.preview.sidebar,
+                border: `1px solid ${t.preview.border}`,
+                padding: "8px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "6px"
+              }}
+            >
+              <span
+                style={{
+                  height: "7px",
+                  width: "70%",
+                  borderRadius: "999px",
+                  background: t.preview.accent
+                }}
+              />
+              <span
+                style={{
+                  height: "5px",
+                  width: "85%",
+                  borderRadius: "999px",
+                  background: t.preview.text,
+                  opacity: 0.25
+                }}
+              />
+              <span
+                style={{
+                  height: "5px",
+                  width: "60%",
+                  borderRadius: "999px",
+                  background: t.preview.text,
+                  opacity: 0.18
+                }}
+              />
+            </div>
+            <div
+              style={{
+                flex: 1,
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+                gap: "8px",
+                padding: "2px 4px"
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
+                <span style={{ fontSize: "12px", fontWeight: 700, color: t.preview.text }}>
+                  {t.name}
+                </span>
+                <span
+                  style={{
+                    fontSize: "9.5px",
+                    fontWeight: 700,
+                    padding: "2px 7px",
+                    borderRadius: "999px",
+                    background: t.preview.accentSoft,
+                    color: t.preview.accent
+                  }}
+                >
+                  {t.badge ?? t.layoutMode}
+                </span>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                <span
+                  style={{
+                    height: "6px",
+                    width: "82%",
+                    borderRadius: "999px",
+                    background: t.preview.text,
+                    opacity: 0.28
+                  }}
+                />
+                <span
+                  style={{
+                    height: "6px",
+                    width: "64%",
+                    borderRadius: "999px",
+                    background: t.preview.text,
+                    opacity: 0.18
+                  }}
+                />
+              </div>
+              <div
+                style={{
+                  height: "20px",
+                  borderRadius: "999px",
+                  border: `1px solid ${t.preview.border}`,
+                  background: t.preview.accentSoft,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "flex-end",
+                  padding: "3px"
+                }}
+              >
+                <span
+                  style={{
+                    height: "12px",
+                    width: "26px",
+                    borderRadius: "999px",
+                    background: t.preview.accent
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="mock-art-inner art-kyoto" aria-hidden="true">
         <div className="kyoto-sheet">
@@ -1038,6 +1184,7 @@ export function App() {
                 glslSource={activeToyShader.fragmentShader}
                 isDark={polarity === "dark"}
                 pointer={toyPointer}
+                staticMode
               />
               <div className="toy-hud">
                 <div>
