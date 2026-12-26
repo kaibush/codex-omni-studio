@@ -705,8 +705,8 @@ export function App() {
               <span className="bm-dot" />
             </span>
             <div className="brand-copy">
-              <span className="brand-title">CODEX OMNI STUDIO</span>
-              <span className="brand-sub">ARCHIVE · THEME LAB · MICROKERNEL IDE</span>
+              <span className="brand-title">Codex Omni Studio</span>
+              <span className="brand-sub">36 主题 · 26 动效 · 微内核插件平台</span>
             </div>
           </div>
 
@@ -755,11 +755,11 @@ export function App() {
               type="button"
               onClick={() => setPolarity((p) => (p === "light" ? "dark" : "light"))}
               className="polarity-toggle"
-              aria-label={polarity === "light" ? "切换暗房模式" : "切换纯白展馆"}
-              title="切换明暗极性 (快捷键 T)"
+              aria-label={polarity === "light" ? "切换磨砂暗色" : "切换柔和亮色"}
+              title="切换明暗主题 (快捷键 T)"
             >
               {polarity === "light" ? <Moon size={15} /> : <Sun size={15} />}
-              <span className="polarity-label">{polarity === "light" ? "暗房" : "白馆"}</span>
+              <span className="polarity-label">{polarity === "light" ? "暗色" : "亮色"}</span>
               <kbd className="keycap">T</kbd>
             </button>
           </div>
@@ -776,26 +776,41 @@ export function App() {
       {/* TAB 1: MONOCHROME EXHIBITION WALL MARKETPLACE */}
       {nav === "marketplace" ? (
         <main className="page-shell">
-          {/* Data-Led Architectural Broadsheet Header */}
+          {/* macOS Liquid Glass Masthead */}
           <section className="exhibition-masthead">
             <div className="masthead-ledger-top">
-              <span>EDITION 03 / OMNIKERNEL SPECIMEN ARCHIVE</span>
-              <span className="live-badge">
+              <span className="glass-status-pill">
                 <span className="live-signal-dot" aria-hidden="true" />
-                <span>LIVE WEBGL ENGINE · {OFFICIAL_3D_SHADERS_CATALOG.length} SHADERS</span>
+                <span>36 套视觉主题 · 26 套实时动效 · OmniKernel SDK 0.3</span>
               </span>
+              <span className="masthead-hint">macOS Liquid Glass 交互沙箱</span>
             </div>
 
             <div className="masthead-headline-row">
-              <div className="masthead-figure" aria-hidden="true">
-                {String(packages.length).padStart(2, "0")}
-              </div>
               <div className="masthead-copy-col">
-                <h1 className="masthead-title">微内核活体标本与 3D 主题展馆</h1>
+                <h1 className="masthead-title">一切皆可插件化的创作工坊</h1>
                 <p className="masthead-lead">
-                  纯白画廊架构，色彩完全交由作品本身。所有 3D 光线步进着色器、侧边栏整块接管、状态栏全栈探针与工作台视图，均可点击原地真机沙箱试玩，一键导出
-                  <code>.omni-pkg</code> 热加载至任意 Codex Omni 实例。
+                  完整集成 Codex Omni 全部 <strong>36 套主题</strong>、<strong>26 套 WebGL 电影动效</strong>、全套壳层与顶栏自定义以及全栈微内核插件创作，所见即所得并一键打包
+                  <code>.omni-pkg</code> 热加载生效。
                 </p>
+              </div>
+              <div className="masthead-quick-ctas">
+                <button
+                  type="button"
+                  onClick={() => setNav("themes")}
+                  className="btn-macos-primary"
+                >
+                  <Palette size={16} />
+                  <span>打开 36 主题与布局工坊</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNav("studio")}
+                  className="btn-glass-soft"
+                >
+                  <Code2 size={16} />
+                  <span>进入全栈插件 IDE</span>
+                </button>
               </div>
             </div>
 
@@ -899,7 +914,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => void openMarketplaceLivePreview(featuredPkg)}
-                    className="btn-obsidian full"
+                    className="btn-macos-primary full"
                   >
                     <Play size={15} />
                     <span>原地启动真机沙箱预览</span>
@@ -907,10 +922,10 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setNav("themes")}
-                    className="btn-hairline full"
+                    className="btn-glass-soft full"
                   >
                     <Palette size={15} />
-                    <span>打开可视化主题工坊</span>
+                    <span>进入 36 主题与 26 动效工坊</span>
                   </button>
                 </div>
 
@@ -963,6 +978,11 @@ export function App() {
                   <article
                     key={pkg.id}
                     className={`pkg-card ${idx % 4 === 0 || idx % 4 === 3 ? "is-wide" : "is-narrow"}`}
+                    onPointerMove={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+                      e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+                    }}
                   >
                     <PackageSpecimenBanner pkg={pkg} index={idx} isDark={polarity === "dark"} />
 
@@ -1538,7 +1558,7 @@ export function App() {
         </div>
       ) : null}
 
-      {/* Live Sandbox Preview Modal (Centered Right Over Current Scroll) */}
+      {/* Live Sandbox Preview Modal (macOS Floating Liquid Glass Window) */}
       {previewPkg ? (
         <div
           className="modal-backdrop sandbox-modal-backdrop"
@@ -1550,9 +1570,16 @@ export function App() {
           <div className="sandbox-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head">
               <div className="drawer-title-group">
-                <span className="specimen-index">
-                  <span className="live-signal-dot" aria-hidden="true" /> LIVE SANDBOX ACTIVE
-                </span>
+                <div className="sandbox-head-row">
+                  <div className="macos-lights" aria-hidden="true">
+                    <span className="tl-red" />
+                    <span className="tl-yellow" />
+                    <span className="tl-green" />
+                  </div>
+                  <span className="specimen-index">
+                    <span className="live-signal-dot" aria-hidden="true" /> LIVE SANDBOX WINDOW
+                  </span>
+                </div>
                 <h3>{previewPkg.pkg.name}</h3>
                 <span className="drawer-meta">
                   <code>{previewPkg.pkg.id}</code> · v{previewPkg.pkg.version}

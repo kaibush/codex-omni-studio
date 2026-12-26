@@ -1,25 +1,37 @@
 import {
-  OFFICIAL_3D_SHADERS_CATALOG,
+  ALL_26_AMBIENT_SCENES,
+  ALL_26_FRAGMENT_SHADERS,
+  ALL_26_SCENE_CATEGORIES,
+  ALL_36_OMNI_THEMES,
+  OMNI_THEME_CATEGORIES,
   OmniPluginManifestSchema,
+  type OmniBuiltinThemePreset,
   type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
 import {
   Code2,
+  Cpu,
   Image as ImageIcon,
   Layout,
   Monitor,
   Moon,
   Palette,
+  PanelTop,
   Rocket,
+  RotateCcw,
+  Search,
+  Shuffle,
   Sliders,
   Smartphone,
   Sparkles,
   Sun,
-  Type,
-  Upload
+  Upload,
+  X
 } from "lucide-react";
 import React, { useMemo, useRef, useState } from "react";
-import { BUILTIN_SPECIMEN_SHADERS, SpecimenShaderCanvas } from "./SpecimenStage";
+import { SpecimenShaderCanvas } from "./SpecimenStage";
+
+type StudioSubTab = "themes36" | "layout" | "header" | "backdrop26";
 
 type HeaderWidgetId =
   | "view-switcher"
@@ -30,24 +42,35 @@ type HeaderWidgetId =
   | "host-metrics"
   | "theme-studio";
 
-const HEADER_WIDGET_META: ReadonlyArray<{ id: HeaderWidgetId; label: string }> = [
-  { id: "view-switcher", label: "视图切换" },
-  { id: "live-pulse", label: "运行态脉冲" },
-  { id: "recent-sessions", label: "最近对话" },
-  { id: "terminal-processes", label: "终端进程" },
-  { id: "agent-team", label: "子代理工作台" },
-  { id: "host-metrics", label: "宿主机资源" },
-  { id: "theme-studio", label: "主题入口" }
+const HEADER_WIDGET_LIST: ReadonlyArray<{ id: HeaderWidgetId; label: string; desc: string }> = [
+  { id: "view-switcher", label: "工作区视图切换", desc: "对话 / 终端对话 / 文件 / Git / 桌面" },
+  { id: "live-pulse", label: "灵动运行态脉冲", desc: "聚合显示活跃会话、子代理与后台进程" },
+  { id: "recent-sessions", label: "最近对话速切", desc: "顶栏常驻最近对话图标" },
+  { id: "terminal-processes", label: "终端进程管理", desc: "显示宿主机存活终端数量并可管理" },
+  { id: "agent-team", label: "子代理与实时工作台", desc: "查看当前会话派生的多智能体协作" },
+  { id: "host-metrics", label: "宿主机资源状态", desc: "实时显示 CPU / 内存 / 磁盘使用率" },
+  { id: "theme-studio", label: "主题工坊与插件入口", desc: "快速呼出外观与插件切换" }
 ];
 
-export interface ThemeBuilderConfig {
+const REGION_BG_KEYS = [
+  { key: "canvasBg", label: "主画布背景" },
+  { key: "sidebarBg", label: "工程侧栏背景" },
+  { key: "headerBg", label: "顶部导航栏背景" },
+  { key: "workbenchBg", label: "右侧实时工作台背景" },
+  { key: "composerBg", label: "底部输入框背景" }
+] as const;
+
+type RegionBgKey = (typeof REGION_BG_KEYS)[number]["key"];
+
+export interface FullAppearanceConfig {
   id: string;
+  baseThemeId: string;
   name: string;
   enName: string;
   author: string;
   version: string;
   description: string;
-  // Colors (dual polarity)
+  // Dual-polarity color overrides
   accent: string;
   lightBg: string;
   lightSurface: string;
@@ -56,34 +79,61 @@ export interface ThemeBuilderConfig {
   darkSurface: string;
   darkInk: string;
   radiusPx: number;
-  // Typography & Density
-  fontVoice: "inter" | "space" | "serif" | "mono";
-  sidebarDensity: "compact" | "comfortable";
-  chatWidth: "narrow" | "standard" | "wide";
-  // Layout & Surface (1:1 with codex-omni layout engine)
-  layoutMode: "left-rail" | "topbar" | "dock" | "zen-focus" | "command-split";
-  sidebarSurface: "glass" | "flat" | "tinted";
-  headerSurface: "flat" | "glass";
-  composerStyle: "floating" | "docked" | "minimal";
-  execRailStyle: "soft-chip" | "timeline" | "compact";
-  // Header Customizer (1:1 with codex-omni header-config.ts)
+  // 1. 整体壳层拓扑
+  layoutMode: "theme-auto" | "left-rail" | "right-rail" | "dock" | "topbar" | "command-split" | "zen-focus";
+  // 2. 全前端页面形态切换 (Theme Surface SDK)
+  homeStyle: string;
+  emptyStageStyle: "theme-auto" | "studio" | "kinetic-atelier";
+  loginStyle: "theme-auto" | "studio" | "kinetic-atelier";
+  settingsSurface: "theme-auto" | "classic" | "glass" | "console" | "editorial";
+  dialSkin: "theme-auto" | "vernier" | "arc" | "orbit";
+  // 3. 侧栏样式与密度
+  sidebarSurface: "theme-auto" | "solid" | "contrast-dark" | "glass" | "minimal";
+  sidebarDensity: "compact" | "comfortable" | "spacious";
+  // 4. 顶栏样式 & 自定义顶栏
+  headerSurface: "theme-auto" | "flat" | "floating-glass" | "minimal" | "bordered";
   headerPreset: "theme-auto" | "strip" | "adaptive" | "minimal" | "telemetry";
+  mobileViewMode: "auto" | "strip" | "dropdown";
+  livePulseMode: "auto" | "active-only" | "always" | "off";
   headerWidgets: Record<HeaderWidgetId, boolean>;
-  // Background / Shader / Uploaded Image
-  bgKind: "shader" | "image" | "none";
-  shaderKey:
-    | "glacier"
-    | "hellfire"
-    | "megacity"
-    | "wormhole"
-    | "tron"
-    | "ocean"
-    | "alpine"
-    | "abyssal";
-  customBgImageUrl: string;
-  bgOpacity: number;
-  bgBlurPx: number;
+  // 5. 右侧实时工作台
+  workbenchSurface: "theme-auto" | "docked" | "floating" | "glass" | "console" | "brutal";
+  workbenchTabStyle: "theme-auto" | "pill" | "underline" | "segmented" | "compact";
+  workbenchDensity: "compact" | "comfortable";
+  // 6. 对话舞台与输入框 & 13 套执行过程卡片
+  chatStyle: "theme-auto" | "editorial" | "architectural" | "terminal" | "messenger" | "magazine" | "brutal-zine" | "cyber-hud";
+  chatWidth: "narrow" | "standard" | "wide" | "full";
+  composerStyle: "theme-auto" | "floating" | "docked" | "minimal" | "sharp";
+  execRailStyle:
+    | "theme-auto"
+    | "minimal"
+    | "capsule"
+    | "left-rail"
+    | "glass-pill"
+    | "terminal"
+    | "timeline-dot"
+    | "soft-chip"
+    | "outlined-clean"
+    | "accent-ribbon"
+    | "dashed-blueprint"
+    | "elevated-float"
+    | "compact-inline";
+  // 7. 各区域独立背景 (5 regions)
+  canvasBg: string;
+  sidebarBg: string;
+  headerBg: string;
+  workbenchBg: string;
+  composerBg: string;
+  // 8. 自定义壁纸（图片 / GIF / MP4・WebM）
+  canvasBgMedia: string;
+  canvasBgMediaKind: "auto" | "image" | "video";
+  canvasBgMediaFit: "cover" | "contain" | "tile";
+  canvasBgMediaOpacity: "subtle" | "soft" | "balanced" | "vivid";
+  canvasBgMediaBlur: "none" | "soft" | "deep";
+  // 9. 主对话背景动画（26 套）
+  ambientScene: string; // "theme-auto" | "none" | sceneId
   sceneIntensity: "subtle" | "balanced" | "vivid";
+  localRenderMode: "auto" | "low" | "static";
 }
 
 const DEFAULT_HEADER_WIDGETS: Record<HeaderWidgetId, boolean> = {
@@ -96,258 +146,120 @@ const DEFAULT_HEADER_WIDGETS: Record<HeaderWidgetId, boolean> = {
   "theme-studio": true
 };
 
-const THEME_PRESETS: Array<{ label: string; tag: string; config: ThemeBuilderConfig }> = [
-  {
-    label: "冰原行者 3D",
-    tag: "SCI-FI 3D",
-    config: {
-      id: "theme.glacier-recon-studio",
-      name: "冰原行者 · 真 3D 极地视效主题",
-      enName: "Glacier Recon 3D",
-      author: "Omni Theme Studio",
-      version: "2.1.0",
-      description: "真 3D 极地冰川峡谷与激光雷达扫描着色器，搭配高通透玻璃侧栏与悬浮指令台。",
-      accent: "#0ea5e9",
-      lightBg: "#eef5fb",
-      lightSurface: "#ffffff",
-      lightInk: "#0c1929",
-      darkBg: "#06111e",
-      darkSurface: "#0d1c2e",
-      darkInk: "#eaf4ff",
-      radiusPx: 14,
-      fontVoice: "space",
-      sidebarDensity: "comfortable",
-      chatWidth: "standard",
-      layoutMode: "left-rail",
-      sidebarSurface: "glass",
-      headerSurface: "glass",
-      composerStyle: "floating",
-      execRailStyle: "soft-chip",
-      headerPreset: "strip",
-      headerWidgets: { ...DEFAULT_HEADER_WIDGETS },
-      bgKind: "shader",
-      shaderKey: "glacier",
-      customBgImageUrl: "",
-      bgOpacity: 35,
-      bgBlurPx: 0,
-      sceneIntensity: "vivid"
-    }
-  },
-  {
-    label: "恶灵骑士 3D",
-    tag: "CINEMA VFX",
-    config: {
-      id: "theme.hellfire-rider-3d",
-      name: "恶灵骑士 · 真 3D 熔岩黑曜主题",
-      enName: "Hellfire Rider 3D",
-      author: "Omni Theme Studio",
-      version: "1.4.0",
-      description: "电影级体积黑体烈焰与焦炭黑曜剪影，搭配指令分栏壳层与熔岩橙高对比高亮。",
-      accent: "#f97316",
-      lightBg: "#faf4f0",
-      lightSurface: "#ffffff",
-      lightInk: "#1c1310",
-      darkBg: "#120907",
-      darkSurface: "#1e110d",
-      darkInk: "#fff4ec",
-      radiusPx: 12,
-      fontVoice: "space",
-      sidebarDensity: "compact",
-      chatWidth: "wide",
-      layoutMode: "command-split",
-      sidebarSurface: "glass",
-      headerSurface: "flat",
-      composerStyle: "floating",
-      execRailStyle: "timeline",
-      headerPreset: "telemetry",
-      headerWidgets: { ...DEFAULT_HEADER_WIDGETS },
-      bgKind: "shader",
-      shaderKey: "hellfire",
-      customBgImageUrl: "",
-      bgOpacity: 35,
-      bgBlurPx: 0,
-      sceneIntensity: "vivid"
-    }
-  },
-  {
-    label: "赛博深城 3D",
-    tag: "2049 3D",
-    config: {
-      id: "theme.cyber-megacity-3d",
-      name: "赛博深城 2049 · 摩天峡谷主题",
-      enName: "Cyber Megacity 3D",
-      author: "Omni Theme Studio",
-      version: "1.2.0",
-      description: "银翼杀手式 3D 摩天峡谷、体积探照灯与穿梭车流，搭配顶栏壳层与极客监控顶栏。",
-      accent: "#6366f1",
-      lightBg: "#f1f5fe",
-      lightSurface: "#ffffff",
-      lightInk: "#0f172a",
-      darkBg: "#070c1a",
-      darkSurface: "#10182b",
-      darkInk: "#e6f0ff",
-      radiusPx: 10,
-      fontVoice: "mono",
-      sidebarDensity: "compact",
-      chatWidth: "wide",
-      layoutMode: "topbar",
-      sidebarSurface: "glass",
-      headerSurface: "glass",
-      composerStyle: "docked",
-      execRailStyle: "compact",
-      headerPreset: "telemetry",
-      headerWidgets: { ...DEFAULT_HEADER_WIDGETS },
-      bgKind: "shader",
-      shaderKey: "megacity",
-      customBgImageUrl: "",
-      bgOpacity: 35,
-      bgBlurPx: 0,
-      sceneIntensity: "balanced"
-    }
-  },
-  {
-    label: "雪峰云海 3D",
-    tag: "NATURE 3D",
-    config: {
-      id: "theme.alpine-cathedral-3d",
-      name: "雪峰云海 · 高原圣殿主题",
-      enName: "Alpine Cathedral 3D",
-      author: "Omni Theme Studio",
-      version: "1.0.0",
-      description: "高海拔 3D 雪峰与翻涌云海，亮色通透清冽、暗色沉静深邃。",
-      accent: "#2563eb",
-      lightBg: "#f0f6fc",
-      lightSurface: "#ffffff",
-      lightInk: "#0f172a",
-      darkBg: "#0a1624",
-      darkSurface: "#122236",
-      darkInk: "#edf5ff",
-      radiusPx: 14,
-      fontVoice: "inter",
-      sidebarDensity: "comfortable",
-      chatWidth: "standard",
-      layoutMode: "left-rail",
-      sidebarSurface: "glass",
-      headerSurface: "glass",
-      composerStyle: "floating",
-      execRailStyle: "soft-chip",
-      headerPreset: "adaptive",
-      headerWidgets: { ...DEFAULT_HEADER_WIDGETS },
-      bgKind: "shader",
-      shaderKey: "alpine",
-      customBgImageUrl: "",
-      bgOpacity: 35,
-      bgBlurPx: 0,
-      sceneIntensity: "balanced"
-    }
-  },
-  {
-    label: "京都纸本",
-    tag: "EDITORIAL",
-    config: {
-      id: "theme.kyoto-editorial",
-      name: "京都纸本 · 静谧出版物主题",
-      enName: "Kyoto Editorial",
-      author: "Omni Theme Studio",
-      version: "1.0.0",
-      description: "零动效极速省电、和纸暖灰底色 + 朱印红焦点 + 极简顶栏与专注无界阅读布局。",
-      accent: "#c23b2b",
-      lightBg: "#f5f2eb",
-      lightSurface: "#fdfcf9",
-      lightInk: "#1c1917",
-      darkBg: "#161413",
-      darkSurface: "#211e1c",
-      darkInk: "#f3efe8",
-      radiusPx: 6,
-      fontVoice: "serif",
-      sidebarDensity: "comfortable",
-      chatWidth: "narrow",
-      layoutMode: "zen-focus",
-      sidebarSurface: "flat",
-      headerSurface: "flat",
-      composerStyle: "minimal",
-      execRailStyle: "timeline",
-      headerPreset: "minimal",
-      headerWidgets: {
-        ...DEFAULT_HEADER_WIDGETS,
-        "host-metrics": false,
-        "terminal-processes": false
-      },
-      bgKind: "none",
-      shaderKey: "ocean",
-      customBgImageUrl: "",
-      bgOpacity: 25,
-      bgBlurPx: 0,
-      sceneIntensity: "subtle"
-    }
-  },
-  {
-    label: "极简画廊",
-    tag: "SWISS PURE",
-    config: {
-      id: "theme.swiss-gallery-pure",
-      name: "极简画廊 · 瑞士精密白",
-      enName: "Swiss Gallery Pure",
-      author: "Omni Theme Studio",
-      version: "1.0.0",
-      description: "零冗余纯白画廊基底 + 1px 结构细线 + 国际钴蓝焦点，极致省电清晰。",
-      accent: "#1747e5",
-      lightBg: "#f4f5f7",
-      lightSurface: "#ffffff",
-      lightInk: "#0e1116",
-      darkBg: "#0f1217",
-      darkSurface: "#171b22",
-      darkInk: "#f3f5f8",
-      radiusPx: 4,
-      fontVoice: "inter",
-      sidebarDensity: "compact",
-      chatWidth: "standard",
-      layoutMode: "left-rail",
-      sidebarSurface: "flat",
-      headerSurface: "flat",
-      composerStyle: "docked",
-      execRailStyle: "compact",
-      headerPreset: "strip",
-      headerWidgets: { ...DEFAULT_HEADER_WIDGETS },
-      bgKind: "none",
-      shaderKey: "tron",
-      customBgImageUrl: "",
-      bgOpacity: 25,
-      bgBlurPx: 0,
-      sceneIntensity: "subtle"
-    }
-  }
-];
-
-function fontStackForVoice(voice: ThemeBuilderConfig["fontVoice"]): string {
-  if (voice === "space") return '"Space Grotesk", "Inter", "PingFang SC", sans-serif';
-  if (voice === "serif") return '"Noto Serif SC", "Songti SC", Georgia, serif';
-  if (voice === "mono") return '"JetBrains Mono", ui-monospace, monospace';
-  return '"Inter", -apple-system, "PingFang SC", sans-serif';
+function configFromBuiltinTheme(theme: OmniBuiltinThemePreset): FullAppearanceConfig {
+  return {
+    id: `theme.${theme.id}-remix`,
+    baseThemeId: theme.id,
+    name: `${theme.name} · 定制版`,
+    enName: theme.enName,
+    author: "Omni Theme Studio",
+    version: "1.0.0",
+    description: theme.description,
+    accent: theme.preview.accent,
+    lightBg: theme.themeColorLight,
+    lightSurface: "#ffffff",
+    lightInk: "#1d1d1f",
+    darkBg: theme.themeColorDark,
+    darkSurface: theme.preview.surface,
+    darkInk: theme.preview.text,
+    radiusPx: 14,
+    layoutMode: "theme-auto",
+    homeStyle: "theme-auto",
+    emptyStageStyle: "theme-auto",
+    loginStyle: "theme-auto",
+    settingsSurface: "theme-auto",
+    dialSkin: "theme-auto",
+    sidebarSurface: "theme-auto",
+    sidebarDensity: "comfortable",
+    headerSurface: "theme-auto",
+    headerPreset: theme.headerPreset ?? "theme-auto",
+    mobileViewMode: "auto",
+    livePulseMode: "auto",
+    headerWidgets: { ...DEFAULT_HEADER_WIDGETS },
+    workbenchSurface: "theme-auto",
+    workbenchTabStyle: "theme-auto",
+    workbenchDensity: "comfortable",
+    chatStyle: "theme-auto",
+    chatWidth: "standard",
+    composerStyle: "theme-auto",
+    execRailStyle: "theme-auto",
+    canvasBg: "theme-auto",
+    sidebarBg: "theme-auto",
+    headerBg: "theme-auto",
+    workbenchBg: "theme-auto",
+    composerBg: "theme-auto",
+    canvasBgMedia: "none",
+    canvasBgMediaKind: "auto",
+    canvasBgMediaFit: "cover",
+    canvasBgMediaOpacity: "soft",
+    canvasBgMediaBlur: "none",
+    ambientScene: theme.scene && theme.scene !== "none" ? theme.scene : "theme-auto",
+    sceneIntensity: "balanced",
+    localRenderMode: "auto"
+  };
 }
 
-function buildThemeArtifacts(cfg: ThemeBuilderConfig): {
+const OPACITY_MAP = { subtle: 0.16, soft: 0.28, balanced: 0.45, vivid: 0.68 } as const;
+const BLUR_MAP = { none: 0, soft: 6, deep: 14 } as const;
+
+function buildFullThemeArtifacts(cfg: FullAppearanceConfig, baseTheme: OmniBuiltinThemePreset): {
   manifest: OmniPluginManifest;
   styleCss: string;
   shaderGlsl: string;
   clientTsx: string;
 } {
-  const activeShaderSpec =
-    OFFICIAL_3D_SHADERS_CATALOG.find((s) => s.key === cfg.shaderKey) ??
-    OFFICIAL_3D_SHADERS_CATALOG[0]!;
-  const shaderGlsl = cfg.bgKind === "shader" ? activeShaderSpec.fragmentShader : "";
-  const shaderId = `${cfg.id.replace(/[^a-z0-9-]/gi, "-")}-shader`;
-  const fontStack = fontStackForVoice(cfg.fontVoice);
-
-  const bgImageRule =
-    cfg.bgKind === "image" && cfg.customBgImageUrl.trim()
-      ? `\nbody::before {\n  content: "";\n  position: fixed;\n  inset: 0;\n  z-index: -1;\n  background-image: url(${JSON.stringify(cfg.customBgImageUrl.trim())});\n  background-size: cover;\n  background-position: center;\n  opacity: ${(cfg.bgOpacity / 100).toFixed(2)};\n  filter: ${cfg.bgBlurPx > 0 ? `blur(${cfg.bgBlurPx}px)` : "none"};\n  transform: ${cfg.bgBlurPx > 0 ? "scale(1.04)" : "none"};\n  pointer-events: none;\n}\n`
+  const effectiveSceneId =
+    cfg.ambientScene === "theme-auto" ? baseTheme.scene : cfg.ambientScene;
+  const shaderGlsl =
+    effectiveSceneId && effectiveSceneId !== "none"
+      ? ALL_26_FRAGMENT_SHADERS[effectiveSceneId] ?? ""
       : "";
+  const matchedSceneMeta = ALL_26_AMBIENT_SCENES.find((s) => s.id === effectiveSceneId);
+  const customShaderId = shaderGlsl
+    ? `${cfg.id.replace(/[^a-z0-9-]/gi, "-")}-scene`
+    : undefined;
+
+  const layoutPayload = {
+    layoutMode: cfg.layoutMode,
+    homeStyle: cfg.homeStyle,
+    emptyStageStyle: cfg.emptyStageStyle,
+    loginStyle: cfg.loginStyle,
+    settingsSurface: cfg.settingsSurface,
+    dialSkin: cfg.dialSkin,
+    sidebarSurface: cfg.sidebarSurface,
+    sidebarDensity: cfg.sidebarDensity,
+    headerSurface: cfg.headerSurface,
+    workbenchSurface: cfg.workbenchSurface,
+    workbenchTabStyle: cfg.workbenchTabStyle,
+    workbenchDensity: cfg.workbenchDensity,
+    chatStyle: cfg.chatStyle,
+    chatWidth: cfg.chatWidth,
+    composerStyle: cfg.composerStyle,
+    execRailStyle: cfg.execRailStyle,
+    ambientScene: customShaderId ?? effectiveSceneId ?? "none",
+    sceneIntensity: cfg.sceneIntensity,
+    canvasBg: cfg.canvasBg,
+    sidebarBg: cfg.sidebarBg,
+    headerBg: cfg.headerBg,
+    workbenchBg: cfg.workbenchBg,
+    composerBg: cfg.composerBg,
+    canvasBgMedia: cfg.canvasBgMedia,
+    canvasBgMediaKind: cfg.canvasBgMediaKind,
+    canvasBgMediaFit: cfg.canvasBgMediaFit,
+    canvasBgMediaOpacity: cfg.canvasBgMediaOpacity,
+    canvasBgMediaBlur: cfg.canvasBgMediaBlur
+  };
+
+  const headerPayload = {
+    preset: cfg.headerPreset,
+    mobileViewMode: cfg.mobileViewMode,
+    livePulseMode: cfg.livePulseMode,
+    widgets: cfg.headerWidgets
+  };
 
   const styleCss = `:root {
   --live-accent: ${cfg.accent};
   --radius: ${cfg.radiusPx}px;
-  --font-display: ${fontStack};
 }
 html.light {
   --background: ${cfg.lightBg};
@@ -358,54 +270,41 @@ html.dark {
   --background: ${cfg.darkBg};
   --card: ${cfg.darkSurface};
   --foreground: ${cfg.darkInk};
-}${bgImageRule}`;
+}`;
 
   const clientTsx = `import { defineClientPlugin } from "@codex-omni/plugin-sdk";
 
+const APPEARANCE_LAYOUT = ${JSON.stringify(layoutPayload, null, 2)};
+const APPEARANCE_HEADER = ${JSON.stringify(headerPayload, null, 2)};
+
 export default defineClientPlugin({
   activate(ctx) {
-    const root = document.documentElement;
-    const prevAttrs = {
-      layout: root.dataset.uiLayout,
-      sidebarSurface: root.dataset.uiSidebarSurface,
-      sidebarDensity: root.dataset.uiSidebarDensity,
-      headerSurface: root.dataset.uiHeaderSurface,
-      composerStyle: root.dataset.uiComposerStyle,
-      execRail: root.dataset.uiExecRail,
-      chatWidth: root.dataset.uiChatWidth,
-      sceneIntensity: root.dataset.uiSceneIntensity
-    };
-
-    root.dataset.uiLayout = ${JSON.stringify(cfg.layoutMode)};
-    root.dataset.uiSidebarSurface = ${JSON.stringify(cfg.sidebarSurface)};
-    root.dataset.uiSidebarDensity = ${JSON.stringify(cfg.sidebarDensity)};
-    root.dataset.uiHeaderSurface = ${JSON.stringify(cfg.headerSurface)};
-    root.dataset.uiComposerStyle = ${JSON.stringify(cfg.composerStyle)};
-    root.dataset.uiExecRail = ${JSON.stringify(cfg.execRailStyle)};
-    root.dataset.uiChatWidth = ${JSON.stringify(cfg.chatWidth)};
-    root.dataset.uiSceneIntensity = ${JSON.stringify(cfg.sceneIntensity)};
-
     const themeSvc = ctx.optional("omni.theme");
     if (themeSvc && ctx.manifest.contributes.themes[0]) {
       themeSvc.registerTheme(ctx.manifest.contributes.themes[0]);
       themeSvc.setActiveTheme(ctx.manifest.contributes.themes[0].id);
     }
-
-    ctx.onDispose(() => {
-      if (prevAttrs.layout !== undefined) root.dataset.uiLayout = prevAttrs.layout;
-      if (prevAttrs.sidebarSurface !== undefined) root.dataset.uiSidebarSurface = prevAttrs.sidebarSurface;
-      if (prevAttrs.sidebarDensity !== undefined) root.dataset.uiSidebarDensity = prevAttrs.sidebarDensity;
-      if (prevAttrs.headerSurface !== undefined) root.dataset.uiHeaderSurface = prevAttrs.headerSurface;
-      if (prevAttrs.composerStyle !== undefined) root.dataset.uiComposerStyle = prevAttrs.composerStyle;
-      if (prevAttrs.execRail !== undefined) root.dataset.uiExecRail = prevAttrs.execRail;
-      if (prevAttrs.chatWidth !== undefined) root.dataset.uiChatWidth = prevAttrs.chatWidth;
-      if (prevAttrs.sceneIntensity !== undefined) root.dataset.uiSceneIntensity = prevAttrs.sceneIntensity;
-    });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("omni:plugin-apply-appearance", {
+          detail: {
+            pluginId: ctx.pluginId,
+            layout: APPEARANCE_LAYOUT,
+            header: APPEARANCE_HEADER
+          }
+        })
+      );
+    }
   }
 });
 `;
 
   const themeId = cfg.id.replace(/[^a-z0-9-]/gi, "-").slice(0, 34);
+  const resolvedLayoutMode =
+    cfg.layoutMode === "theme-auto" ? baseTheme.layoutMode : cfg.layoutMode;
+  const resolvedChatStyle =
+    cfg.chatStyle === "theme-auto" ? baseTheme.chatStyle : cfg.chatStyle;
+
   const manifest: OmniPluginManifest = OmniPluginManifestSchema.parse({
     schemaVersion: 3,
     id: cfg.id,
@@ -433,22 +332,19 @@ export default defineClientPlugin({
           id: themeId,
           name: cfg.name,
           enName: cfg.enName,
-          category: cfg.bgKind === "shader" ? "scifi" : "minimal",
-          badge: cfg.bgKind === "shader" ? "3D GLSL" : "CUSTOM",
-          layoutMode: cfg.layoutMode,
-          chatStyle: cfg.fontVoice === "serif" ? "magazine" : "editorial",
-          scene: cfg.bgKind === "shader" ? shaderId : "none",
+          category: baseTheme.category,
+          badge: matchedSceneMeta?.is3D ? "3D GLSL" : "STUDIO",
+          layoutMode: resolvedLayoutMode,
+          chatStyle: resolvedChatStyle,
+          scene: customShaderId ?? (effectiveSceneId || "none"),
           themeColorLight: cfg.lightBg,
           themeColorDark: cfg.darkBg,
           preview: {
+            ...baseTheme.preview,
             canvas: cfg.darkBg,
             surface: cfg.darkSurface,
-            sidebar: cfg.darkSurface,
             accent: cfg.accent,
-            accentSoft: `${cfg.accent}2e`,
-            text: cfg.darkInk,
-            border: `${cfg.accent}44`,
-            isDarkBias: cfg.bgKind === "shader"
+            text: cfg.darkInk
           },
           tokens: {
             light: {
@@ -467,44 +363,62 @@ export default defineClientPlugin({
         }
       ],
       shaders:
-        cfg.bgKind === "shader"
+        customShaderId && shaderGlsl
           ? [
               {
-                id: shaderId,
-                name: activeShaderSpec.name,
-                enName: activeShaderSpec.enName,
-                category: activeShaderSpec.category,
-                vibe: activeShaderSpec.vibe,
-                swatch: activeShaderSpec.swatch,
-                is3D: true,
-                includeCommon: true,
+                id: customShaderId,
+                name: matchedSceneMeta?.name ?? cfg.name,
+                enName: matchedSceneMeta?.enName ?? cfg.enName,
+                category: matchedSceneMeta?.category ?? "scifi",
+                vibe: matchedSceneMeta?.vibe ?? cfg.description,
+                swatch: matchedSceneMeta?.swatch ?? [cfg.darkBg, cfg.accent],
+                is3D: Boolean(matchedSceneMeta?.is3D),
+                includeCommon: false,
                 fragmentShader: shaderGlsl
               }
             ]
           : [],
       aiTools: [],
-      configuration: [
-        {
-          key: "header.preset",
-          label: "默认顶栏预设",
-          type: "string",
-          default: cfg.headerPreset
-        }
-      ]
+      configuration: []
     },
     marketplace: {
       category: "theme-shader",
-      tags: [
-        "theme-studio",
-        cfg.layoutMode,
-        cfg.headerPreset,
-        cfg.bgKind === "shader" ? activeShaderSpec.enName : cfg.bgKind
-      ],
+      tags: ["36-themes", resolvedLayoutMode, matchedSceneMeta?.name ?? "minimal"],
       screenshots: []
     }
   });
 
   return { manifest, styleCss, shaderGlsl, clientTsx };
+}
+
+function SegGroup<T extends string>({
+  label,
+  value,
+  options,
+  onChange
+}: {
+  label: string;
+  value: T;
+  options: ReadonlyArray<readonly [T, string]>;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="ts-choice-group">
+      <div className="ts-choice-label">{label}</div>
+      <div className="ts-seg-wrap">
+        {options.map(([val, text]) => (
+          <button
+            key={val}
+            type="button"
+            onClick={() => onChange(val)}
+            className={`ts-seg-btn ${value === val ? "active" : ""}`}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 interface ThemeStudioPanelProps {
@@ -524,32 +438,99 @@ interface ThemeStudioPanelProps {
 }
 
 export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPanelProps) {
-  const [cfg, setCfg] = useState<ThemeBuilderConfig>(() => THEME_PRESETS[0]!.config);
+  const defaultTheme =
+    ALL_36_OMNI_THEMES.find((t) => t.id === "chrono-studio") ?? ALL_36_OMNI_THEMES[0]!;
+  const [subTab, setSubTab] = useState<StudioSubTab>("themes36");
+  const [themeCat, setThemeCat] = useState<string>("all");
+  const [themeQuery, setThemeQuery] = useState("");
+  const [sceneCat, setSceneCat] = useState<string>("all");
+  const [sceneQuery, setSceneQuery] = useState("");
+  const [wallpaperDraft, setWallpaperDraft] = useState("");
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
+  const [cfg, setCfg] = useState<FullAppearanceConfig>(() => configFromBuiltinTheme(defaultTheme));
   const [previewPolarity, setPreviewPolarity] = useState<"light" | "dark">("light");
   const [previewViewport, setPreviewViewport] = useState<"desktop" | "mobile">("desktop");
   const [publishing, setPublishing] = useState(false);
-  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const artifacts = useMemo(() => buildThemeArtifacts(cfg), [cfg]);
+  const baseTheme = useMemo(
+    () => ALL_36_OMNI_THEMES.find((t) => t.id === cfg.baseThemeId) ?? defaultTheme,
+    [cfg.baseThemeId, defaultTheme]
+  );
 
-  const activeBg = previewPolarity === "dark" ? cfg.darkBg : cfg.lightBg;
+  const filteredThemes = useMemo(() => {
+    const q = themeQuery.trim().toLowerCase();
+    return ALL_36_OMNI_THEMES.filter((t) => {
+      if (themeCat !== "all" && t.category !== themeCat) return false;
+      if (!q) return true;
+      return `${t.name} ${t.enName} ${t.description} ${t.badge}`.toLowerCase().includes(q);
+    });
+  }, [themeCat, themeQuery]);
+
+  const filteredScenes = useMemo(() => {
+    const q = sceneQuery.trim().toLowerCase();
+    return ALL_26_AMBIENT_SCENES.filter((s) => {
+      if (sceneCat !== "all" && s.category !== sceneCat) return false;
+      if (!q) return true;
+      return `${s.name} ${s.enName} ${s.vibe}`.toLowerCase().includes(q);
+    });
+  }, [sceneCat, sceneQuery]);
+
+  const artifacts = useMemo(() => buildFullThemeArtifacts(cfg, baseTheme), [cfg, baseTheme]);
+
+  const effectiveSceneId =
+    cfg.ambientScene === "theme-auto" ? baseTheme.scene : cfg.ambientScene;
+  const activeShaderSrc =
+    cfg.localRenderMode === "static" || !effectiveSceneId || effectiveSceneId === "none"
+      ? ""
+      : ALL_26_FRAGMENT_SHADERS[effectiveSceneId] ?? "";
+  const activeSceneMeta = ALL_26_AMBIENT_SCENES.find((s) => s.id === effectiveSceneId);
+
+  const effectiveLayoutMode =
+    cfg.layoutMode === "theme-auto" ? baseTheme.layoutMode : cfg.layoutMode;
+  const activeBg =
+    cfg.canvasBg !== "theme-auto" && cfg.canvasBg !== "studio-default"
+      ? cfg.canvasBg
+      : previewPolarity === "dark"
+        ? cfg.darkBg
+        : cfg.lightBg;
   const activeSurface = previewPolarity === "dark" ? cfg.darkSurface : cfg.lightSurface;
   const activeInk = previewPolarity === "dark" ? cfg.darkInk : cfg.lightInk;
-  const surfaceAlpha =
-    cfg.sidebarSurface === "glass"
-      ? previewPolarity === "dark"
-        ? "rgba(15, 20, 30, 0.72)"
-        : "rgba(255, 255, 255, 0.78)"
-      : activeSurface;
+  const glassSurface =
+    previewPolarity === "dark" ? "rgba(26, 28, 36, 0.74)" : "rgba(255, 255, 255, 0.80)";
 
-  const handleLocalImageUpload = (file: File | undefined) => {
+  const isVideoWallpaper =
+    cfg.canvasBgMedia !== "none" &&
+    cfg.canvasBgMedia !== "theme-auto" &&
+    (cfg.canvasBgMediaKind === "video" || /\.(mp4|webm)(\?|$)/i.test(cfg.canvasBgMedia));
+
+  const handleUploadMedia = (file: File | undefined) => {
     if (!file) return;
+    if (file.size > 12 * 1024 * 1024) {
+      setUploadNote("文件超过 12MB 上限，请压缩后上传");
+      return;
+    }
+    if (file.type.startsWith("video/")) {
+      const url = URL.createObjectURL(file);
+      setCfg((prev) => ({ ...prev, canvasBgMedia: url, canvasBgMediaKind: "video" }));
+      setUploadNote(`已加载本地循环视频预览 (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
+      return;
+    }
+    if (file.type === "image/gif") {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result ?? "");
+        setCfg((prev) => ({ ...prev, canvasBgMedia: dataUrl, canvasBgMediaKind: "image" }));
+        setUploadNote(`已嵌入本地 GIF 动图 (${Math.round(dataUrl.length / 1024)} KB)`);
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const img = new window.Image();
       img.onload = () => {
-        const maxSide = 1440;
+        const maxSide = 1600;
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -557,9 +538,9 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL("image/webp", 0.78);
-        setCfg((prev) => ({ ...prev, bgKind: "image", customBgImageUrl: dataUrl }));
-        setUploadNotice(`已压缩嵌入本地背景 (${Math.round(dataUrl.length / 1024)} KB WebP)`);
+        const dataUrl = canvas.toDataURL("image/webp", 0.82);
+        setCfg((prev) => ({ ...prev, canvasBgMedia: dataUrl, canvasBgMediaKind: "image" }));
+        setUploadNote(`已压缩嵌入本地图片 (${Math.round(dataUrl.length / 1024)} KB WebP)`);
       };
       img.src = String(reader.result ?? "");
     };
@@ -581,444 +562,850 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
     }
   };
 
-  const enabledHeaderWidgetsCount = Object.values(cfg.headerWidgets).filter(Boolean).length;
+  const resetAllFollowTheme = () => {
+    setCfg(configFromBuiltinTheme(baseTheme));
+    setUploadNote(null);
+  };
 
   return (
-    <section className="theme-studio-grid" aria-label="可视化主题与外观工坊">
-      {/* Left: Visual Controls */}
+    <section className="theme-studio-grid" aria-label="全功能主题、布局与 26 动效工坊">
+      {/* Left: Full 4-Module Studio Controls */}
       <div className="ts-controls-col">
-        <div className="ts-panel-block">
-          <div className="ts-block-head">
-            <span className="specimen-index">01 / PRESET MATRIX</span>
-            <h2>从 Codex Omni 迁移预设快速起稿</h2>
-          </div>
-          <div className="ts-preset-strip">
-            {THEME_PRESETS.map((preset) => {
-              const selected = cfg.id === preset.config.id;
-              return (
-                <button
-                  key={preset.config.id}
-                  type="button"
-                  onClick={() => setCfg({ ...preset.config })}
-                  className={`ts-preset-chip ${selected ? "active" : ""}`}
-                >
-                  <span
-                    className="ts-swatch-dot"
-                    style={{ background: preset.config.accent }}
-                    aria-hidden="true"
-                  />
-                  <span>{preset.label}</span>
-                  <span className="ts-preset-tag">{preset.tag}</span>
-                </button>
-              );
-            })}
-          </div>
+        {/* macOS Rounded Segmented Sub-Tabs */}
+        <div className="ts-subtab-bar" role="tablist" aria-label="主题工坊模块">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === "themes36"}
+            onClick={() => setSubTab("themes36")}
+            className={`ts-subtab ${subTab === "themes36" ? "active" : ""}`}
+          >
+            <Palette size={15} />
+            <span>主题风格 (36)</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === "layout"}
+            onClick={() => setSubTab("layout")}
+            className={`ts-subtab ${subTab === "layout" ? "active" : ""}`}
+          >
+            <Layout size={15} />
+            <span>布局与工作台</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === "header"}
+            onClick={() => setSubTab("header")}
+            className={`ts-subtab ${subTab === "header" ? "active" : ""}`}
+          >
+            <PanelTop size={15} />
+            <span>自定义顶栏</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === "backdrop26"}
+            onClick={() => setSubTab("backdrop26")}
+            className={`ts-subtab ${subTab === "backdrop26" ? "active" : ""}`}
+          >
+            <Sparkles size={15} />
+            <span>壁纸与 26 动效</span>
+          </button>
         </div>
 
-        <div className="ts-panel-block">
-          <div className="ts-block-head">
-            <span className="specimen-index">02 / IDENTITY, TOKENS &amp; TYPOGRAPHY</span>
-            <h3>主题标识、双极性配色与字体密度</h3>
-          </div>
-          <div className="ts-form-grid">
-            <label className="ts-field">
-              <span>主题名称</span>
-              <input
-                type="text"
-                value={cfg.name}
-                onChange={(e) => setCfg({ ...cfg, name: e.target.value })}
-              />
-            </label>
-            <label className="ts-field">
-              <span>包 ID (唯一标识)</span>
-              <input
-                type="text"
-                value={cfg.id}
-                onChange={(e) => setCfg({ ...cfg, id: e.target.value })}
-              />
-            </label>
-          </div>
-
-          <div className="ts-color-grid">
-            <label className="ts-color-cell">
-              <span>主强调色</span>
-              <div className="ts-color-input-row">
-                <input
-                  type="color"
-                  value={cfg.accent}
-                  onChange={(e) => setCfg({ ...cfg, accent: e.target.value })}
-                />
-                <code>{cfg.accent}</code>
-              </div>
-            </label>
-            <label className="ts-color-cell">
-              <span>亮色底色</span>
-              <div className="ts-color-input-row">
-                <input
-                  type="color"
-                  value={cfg.lightBg}
-                  onChange={(e) => setCfg({ ...cfg, lightBg: e.target.value })}
-                />
-                <code>{cfg.lightBg}</code>
-              </div>
-            </label>
-            <label className="ts-color-cell">
-              <span>暗色底色</span>
-              <div className="ts-color-input-row">
-                <input
-                  type="color"
-                  value={cfg.darkBg}
-                  onChange={(e) => setCfg({ ...cfg, darkBg: e.target.value })}
-                />
-                <code>{cfg.darkBg}</code>
-              </div>
-            </label>
-            <label className="ts-color-cell">
-              <span>圆角尺度 ({cfg.radiusPx}px)</span>
-              <input
-                type="range"
-                min={0}
-                max={20}
-                value={cfg.radiusPx}
-                onChange={(e) => setCfg({ ...cfg, radiusPx: Number(e.target.value) })}
-              />
-            </label>
-          </div>
-
-          <div className="ts-choice-row-2">
-            <div className="ts-choice-group">
-              <div className="ts-choice-label">
-                <Type size={14} aria-hidden="true" /> 展示字体气质
-              </div>
-              <div className="ts-seg-wrap">
-                {(
-                  [
-                    ["inter", "无衬线"],
-                    ["space", "几何工程"],
-                    ["serif", "书刊衬线"],
-                    ["mono", "等宽终端"]
-                  ] as const
-                ).map(([val, label]) => (
+        {/* SUB-TAB 1: ALL 36 BUILT-IN THEMES + TOKENS */}
+        {subTab === "themes36" ? (
+          <>
+            <div className="ts-panel-block">
+              <div className="ts-block-head-row">
+                <div>
+                  <span className="glass-eyebrow">36 BUILT-IN THEMES · 1:1 MIGRATED</span>
+                  <h2>全部 36 套主题基底</h2>
+                </div>
+                <div className="ts-head-actions">
                   <button
-                    key={val}
                     type="button"
-                    onClick={() => setCfg({ ...cfg, fontVoice: val })}
-                    className={`ts-seg-btn ${cfg.fontVoice === val ? "active" : ""}`}
+                    className="btn-glass-soft sm"
+                    onClick={() => {
+                      const picked =
+                        ALL_36_OMNI_THEMES[Math.floor(Math.random() * ALL_36_OMNI_THEMES.length)]!;
+                      setCfg(configFromBuiltinTheme(picked));
+                    }}
                   >
-                    {label}
+                    <Shuffle size={14} />
+                    <span>随机一套</span>
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="ts-choice-group">
-              <div className="ts-choice-label">
-                <Sliders size={14} aria-hidden="true" /> 排版密度与对话宽度
-              </div>
-              <div className="ts-seg-wrap">
-                {(
-                  [
-                    ["narrow", "窄栏阅读"],
-                    ["standard", "标准"],
-                    ["wide", "宽幅工程"]
-                  ] as const
-                ).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setCfg({ ...cfg, chatWidth: val })}
-                    className={`ts-seg-btn ${cfg.chatWidth === val ? "active" : ""}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="ts-panel-block">
-          <div className="ts-block-head">
-            <span className="specimen-index">03 / SHELL, HEADER &amp; SURFACE</span>
-            <h3>工作台壳层、顶栏组件与材质（原主题中心全套设置）</h3>
-          </div>
-
-          <div className="ts-choice-group">
-            <div className="ts-choice-label">
-              <Layout size={14} aria-hidden="true" /> 主布局形态
-            </div>
-            <div className="ts-seg-wrap">
-              {(
-                [
-                  ["left-rail", "经典侧栏"],
-                  ["topbar", "顶栏壳层"],
-                  ["dock", "悬浮 Dock"],
-                  ["zen-focus", "专注无界"],
-                  ["command-split", "指令分栏"]
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setCfg({ ...cfg, layoutMode: val })}
-                  className={`ts-seg-btn ${cfg.layoutMode === val ? "active" : ""}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="ts-choice-row-2">
-            <div className="ts-choice-group">
-              <div className="ts-choice-label">
-                <Sliders size={14} aria-hidden="true" /> 侧栏材质
-              </div>
-              <div className="ts-seg-wrap">
-                {(
-                  [
-                    ["glass", "通透玻璃"],
-                    ["flat", "哑光平面"],
-                    ["tinted", "微着色"]
-                  ] as const
-                ).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setCfg({ ...cfg, sidebarSurface: val })}
-                    className={`ts-seg-btn ${cfg.sidebarSurface === val ? "active" : ""}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="ts-choice-group">
-              <div className="ts-choice-label">
-                <Palette size={14} aria-hidden="true" /> 输入台风格
-              </div>
-              <div className="ts-seg-wrap">
-                {(
-                  [
-                    ["floating", "悬浮指令舱"],
-                    ["docked", "贴底通栏"],
-                    ["minimal", "极简细线"]
-                  ] as const
-                ).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setCfg({ ...cfg, composerStyle: val })}
-                    className={`ts-seg-btn ${cfg.composerStyle === val ? "active" : ""}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Header Customizer */}
-          <div className="ts-choice-group">
-            <div className="ts-choice-label">
-              顶栏预设与显隐组件（已启用 {enabledHeaderWidgetsCount}/{HEADER_WIDGET_META.length}）
-            </div>
-            <div className="ts-seg-wrap">
-              {(
-                [
-                  ["theme-auto", "跟随主题"],
-                  ["strip", "高效直达"],
-                  ["adaptive", "经典自适应"],
-                  ["minimal", "极简聚焦"],
-                  ["telemetry", "极客监控"]
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setCfg({ ...cfg, headerPreset: val })}
-                  className={`ts-seg-btn ${cfg.headerPreset === val ? "active" : ""}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="ts-widget-grid">
-              {HEADER_WIDGET_META.map((w) => {
-                const on = cfg.headerWidgets[w.id];
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() =>
-                      setCfg({
-                        ...cfg,
-                        headerWidgets: { ...cfg.headerWidgets, [w.id]: !on }
-                      })
-                    }
-                    className={`ts-widget-toggle ${on ? "on" : ""}`}
-                  >
-                    <span className="ts-widget-dot" aria-hidden="true" />
-                    <span>{w.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <div className="ts-panel-block">
-          <div className="ts-block-head">
-            <span className="specimen-index">04 / 3D WEBGL SHADERS &amp; BACKDROP</span>
-            <h3>8 套真 3D 电影着色器与自定义背景图</h3>
-          </div>
-
-          <div className="ts-seg-wrap">
-            {(
-              [
-                ["shader", "真 3D WebGL 着色器 (8 套)"],
-                ["image", "自定义图片 / 本地上传"],
-                ["none", "纯净无动画（省电）"]
-              ] as const
-            ).map(([val, label]) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => setCfg({ ...cfg, bgKind: val })}
-                className={`ts-seg-btn ${cfg.bgKind === val ? "active" : ""}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {cfg.bgKind === "shader" ? (
-            <div className="ts-shader-grid">
-              {OFFICIAL_3D_SHADERS_CATALOG.map((sh) => {
-                const active = cfg.shaderKey === sh.key;
-                return (
-                  <button
-                    key={sh.id}
-                    type="button"
-                    onClick={() => setCfg({ ...cfg, shaderKey: sh.key })}
-                    className={`ts-shader-card ${active ? "active" : ""}`}
-                  >
-                    <span
-                      className="ts-shader-swatch"
-                      style={{
-                        background: `linear-gradient(135deg, ${sh.swatch[0]}, ${sh.swatch[1]})`
-                      }}
-                      aria-hidden="true"
-                    />
-                    <span className="ts-shader-copy">
-                      <strong>{sh.name}</strong>
-                      <span>{sh.enName}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-
-          {cfg.bgKind === "image" ? (
-            <div className="ts-upload-box">
-              <div className="ts-upload-row">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  style={{ display: "none" }}
-                  onChange={(e) => handleLocalImageUpload(e.target.files?.[0])}
-                />
-                <button
-                  type="button"
-                  className="btn-outline-ink sm"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Upload size={14} />
-                  <span>上传本地图片（自动压缩嵌入包内）</span>
-                </button>
-                {uploadNotice ? <span className="ts-upload-note">{uploadNotice}</span> : null}
+                </div>
               </div>
 
-              <label className="ts-field">
-                <span>
-                  <ImageIcon size={13} style={{ display: "inline", verticalAlign: "-2px" }} /> 或输入
-                  HTTPS 图片链接
-                </span>
-                <input
-                  type="url"
-                  value={cfg.customBgImageUrl.startsWith("data:") ? "" : cfg.customBgImageUrl}
-                  onChange={(e) => {
-                    setUploadNotice(null);
-                    setCfg({ ...cfg, customBgImageUrl: e.target.value });
-                  }}
-                  placeholder="https://images.unsplash.com/..."
-                />
-              </label>
-
-              <div className="ts-color-grid">
-                <label className="ts-color-cell">
-                  <span>背景不透明度 ({cfg.bgOpacity}%)</span>
+              <div className="ts-filter-row">
+                <div className="ts-search-pill">
+                  <Search size={14} aria-hidden="true" />
                   <input
-                    type="range"
-                    min={10}
-                    max={90}
-                    value={cfg.bgOpacity}
-                    onChange={(e) => setCfg({ ...cfg, bgOpacity: Number(e.target.value) })}
+                    type="search"
+                    value={themeQuery}
+                    onChange={(e) => setThemeQuery(e.target.value)}
+                    placeholder="搜索 36 套主题名称或氛围..."
+                    aria-label="搜索主题"
+                  />
+                </div>
+                <div className="ts-seg-wrap">
+                  {OMNI_THEME_CATEGORIES.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setThemeCat(c.id)}
+                      className={`ts-seg-btn ${themeCat === c.id ? "active" : ""}`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="ts-36-grid">
+                {filteredThemes.map((t) => {
+                  const selected = cfg.baseThemeId === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setCfg(configFromBuiltinTheme(t))}
+                      className={`ts-theme-card ${selected ? "active" : ""}`}
+                    >
+                      <div
+                        className="ts-mini-wire"
+                        style={{
+                          background: t.preview.canvas,
+                          borderColor: t.preview.border
+                        }}
+                      >
+                        <div
+                          className="ts-mw-side"
+                          style={{ background: t.preview.sidebar }}
+                        />
+                        <div className="ts-mw-main">
+                          <span
+                            className="ts-mw-pill"
+                            style={{ background: t.preview.accent }}
+                          />
+                          <span
+                            className="ts-mw-bar"
+                            style={{ background: t.preview.surface }}
+                          />
+                        </div>
+                      </div>
+                      <div className="ts-tc-meta">
+                        <strong>{t.name}</strong>
+                        <span className="ts-tc-badge">{t.badge}</span>
+                      </div>
+                      <p className="ts-tc-desc">{t.layoutHint}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="ts-panel-block">
+              <div className="ts-block-head">
+                <span className="glass-eyebrow">IDENTITY &amp; COLOR TOKENS</span>
+                <h3>包信息与双极性色彩微调</h3>
+              </div>
+              <div className="ts-form-grid">
+                <label className="ts-field">
+                  <span>导出主题名称</span>
+                  <input
+                    type="text"
+                    value={cfg.name}
+                    onChange={(e) => setCfg({ ...cfg, name: e.target.value })}
                   />
                 </label>
+                <label className="ts-field">
+                  <span>唯一包 ID</span>
+                  <input
+                    type="text"
+                    value={cfg.id}
+                    onChange={(e) => setCfg({ ...cfg, id: e.target.value })}
+                  />
+                </label>
+              </div>
+              <div className="ts-color-grid">
                 <label className="ts-color-cell">
-                  <span>高斯模糊 ({cfg.bgBlurPx}px)</span>
+                  <span>主强调色</span>
+                  <div className="ts-color-input-row">
+                    <input
+                      type="color"
+                      value={cfg.accent}
+                      onChange={(e) => setCfg({ ...cfg, accent: e.target.value })}
+                    />
+                    <code>{cfg.accent}</code>
+                  </div>
+                </label>
+                <label className="ts-color-cell">
+                  <span>亮色画布底色</span>
+                  <div className="ts-color-input-row">
+                    <input
+                      type="color"
+                      value={cfg.lightBg}
+                      onChange={(e) => setCfg({ ...cfg, lightBg: e.target.value })}
+                    />
+                    <code>{cfg.lightBg}</code>
+                  </div>
+                </label>
+                <label className="ts-color-cell">
+                  <span>暗色画布底色</span>
+                  <div className="ts-color-input-row">
+                    <input
+                      type="color"
+                      value={cfg.darkBg}
+                      onChange={(e) => setCfg({ ...cfg, darkBg: e.target.value })}
+                    />
+                    <code>{cfg.darkBg}</code>
+                  </div>
+                </label>
+                <label className="ts-color-cell">
+                  <span>全局圆角 ({cfg.radiusPx}px)</span>
                   <input
                     type="range"
                     min={0}
-                    max={20}
-                    value={cfg.bgBlurPx}
-                    onChange={(e) => setCfg({ ...cfg, bgBlurPx: Number(e.target.value) })}
+                    max={24}
+                    value={cfg.radiusPx}
+                    onChange={(e) => setCfg({ ...cfg, radiusPx: Number(e.target.value) })}
                   />
                 </label>
               </div>
             </div>
-          ) : null}
+          </>
+        ) : null}
 
-          {cfg.bgKind !== "none" ? (
-            <div className="ts-choice-group">
-              <div className="ts-choice-label">
-                <Sparkles size={14} aria-hidden="true" /> 背景视觉强度
+        {/* SUB-TAB 2: COMPLETE LAYOUT & WORKBENCH CUSTOMIZER (100% PARITY) */}
+        {subTab === "layout" ? (
+          <>
+            <div className="ts-panel-block">
+              <div className="ts-block-head-row">
+                <div>
+                  <span className="glass-eyebrow">SHELL TOPOLOGY &amp; SURFACE SDK</span>
+                  <h2>整体壳层拓扑与全前端页面形态</h2>
+                </div>
+                <button type="button" className="btn-glass-soft sm" onClick={resetAllFollowTheme}>
+                  <RotateCcw size={13} />
+                  <span>全部跟随主题</span>
+                </button>
               </div>
-              <div className="ts-seg-wrap">
-                {(
-                  [
-                    ["subtle", "克制通透"],
-                    ["balanced", "均衡"],
-                    ["vivid", "电影高表现"]
-                  ] as const
-                ).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setCfg({ ...cfg, sceneIntensity: val })}
-                    className={`ts-seg-btn ${cfg.sceneIntensity === val ? "active" : ""}`}
-                  >
-                    {label}
-                  </button>
-                ))}
+
+              <SegGroup
+                label="主导航结构（适用任意主题）"
+                value={cfg.layoutMode}
+                onChange={(v) => setCfg({ ...cfg, layoutMode: v })}
+                options={[
+                  ["theme-auto", "跟随主题"],
+                  ["left-rail", "经典左栏"],
+                  ["right-rail", "镜像右栏"],
+                  ["dock", "底部 Dock"],
+                  ["topbar", "顶部导航栏"],
+                  ["command-split", "指令双栏"],
+                  ["zen-focus", "禅意无框"]
+                ]}
+              />
+
+              <SegGroup
+                label="工程首页画布 (Theme Surface SDK · 12 套)"
+                value={cfg.homeStyle}
+                onChange={(v) => setCfg({ ...cfg, homeStyle: v })}
+                options={[
+                  ["theme-auto", "跟随主题"],
+                  ["studio", "极简工作室"],
+                  ["optical-prism", "曜镜 · 孤岛"],
+                  ["monolith-lens", "玄台 · 单焦点"],
+                  ["chrono-studio", "时仪 · 双栏舱"],
+                  ["kinetic-draft", "光影星枢展台"],
+                  ["atelier-noir", "银曜控制台"],
+                  ["kyoto-editorial", "京都画报刊"],
+                  ["canvas-spatial", "空间浮窗 OS"],
+                  ["dock", "Spotlight 桌面"],
+                  ["terminal-os", "终端指令台"],
+                  ["gallery-magazine", "高定封面刊"]
+                ]}
+              />
+
+              <div className="ts-choice-row-2">
+                <SegGroup
+                  label="工程与新会话启动台"
+                  value={cfg.emptyStageStyle}
+                  onChange={(v) => setCfg({ ...cfg, emptyStageStyle: v })}
+                  options={[
+                    ["theme-auto", "跟随主题"],
+                    ["studio", "极简默认"],
+                    ["kinetic-atelier", "光影蓝图舱"]
+                  ]}
+                />
+                <SegGroup
+                  label="登录页舞台"
+                  value={cfg.loginStyle}
+                  onChange={(v) => setCfg({ ...cfg, loginStyle: v })}
+                  options={[
+                    ["theme-auto", "跟随主题"],
+                    ["studio", "极简双栏"],
+                    ["kinetic-atelier", "光影展廊"]
+                  ]}
+                />
+              </div>
+
+              <div className="ts-choice-row-2">
+                <SegGroup
+                  label="系统设置面板质感"
+                  value={cfg.settingsSurface}
+                  onChange={(v) => setCfg({ ...cfg, settingsSurface: v })}
+                  options={[
+                    ["theme-auto", "跟随主题"],
+                    ["classic", "极简经典"],
+                    ["glass", "磨砂浮层"],
+                    ["console", "精密边框"],
+                    ["editorial", "画册双线"]
+                  ]}
+                />
+                <SegGroup
+                  label="时仪表盘皮肤（呼吸光环内核）"
+                  value={cfg.dialSkin}
+                  onChange={(v) => setCfg({ ...cfg, dialSkin: v })}
+                  options={[
+                    ["theme-auto", "跟随主题"],
+                    ["vernier", "A 游标环"],
+                    ["arc", "B 弧光环"],
+                    ["orbit", "C 星轨环"]
+                  ]}
+                />
               </div>
             </div>
-          ) : null}
-        </div>
+
+            <div className="ts-panel-block">
+              <div className="ts-block-head-row">
+                <div>
+                  <span className="glass-eyebrow">SIDEBAR · HEADER · LIVE WORKBENCH</span>
+                  <h3>侧栏、顶栏与右侧实时工作台</h3>
+                </div>
+                <button
+                  type="button"
+                  className="btn-glass-soft sm"
+                  onClick={() => setSubTab("header")}
+                >
+                  <span>配置顶栏组件 →</span>
+                </button>
+              </div>
+
+              <div className="ts-choice-row-2">
+                <SegGroup
+                  label="侧栏材质"
+                  value={cfg.sidebarSurface}
+                  onChange={(v) => setCfg({ ...cfg, sidebarSurface: v })}
+                  options={[
+                    ["theme-auto", "跟随主题"],
+                    ["solid", "经典实体"],
+                    ["contrast-dark", "深色高对比拼栏"],
+                    ["glass", "磨砂玻璃"],
+                    ["minimal", "极简隐线"]
+                  ]}
+                />
+                <SegGroup
+                  label="侧栏列表密度"
+                  value={cfg.sidebarDensity}
+                  onChange={(v) => setCfg({ ...cfg, sidebarDensity: v })}
+                  options={[
+                    ["compact", "紧凑"],
+                    ["comfortable", "标准"],
+                    ["spacious", "舒展"]
+                  ]}
+                />
+              </div>
+
+              <SegGroup
+                label="顶栏外观"
+                value={cfg.headerSurface}
+                onChange={(v) => setCfg({ ...cfg, headerSurface: v })}
+                options={[
+                  ["theme-auto", "跟随主题"],
+                  ["flat", "经典平面"],
+                  ["floating-glass", "悬浮磨砂"],
+                  ["minimal", "极简无边"],
+                  ["bordered", "实线框架"]
+                ]}
+              />
+
+              <SegGroup
+                label="右侧实时工作台容器形态"
+                value={cfg.workbenchSurface}
+                onChange={(v) => setCfg({ ...cfg, workbenchSurface: v })}
+                options={[
+                  ["theme-auto", "跟随主题"],
+                  ["docked", "贴边停靠"],
+                  ["floating", "悬浮卡片岛"],
+                  ["glass", "磨砂玻璃"],
+                  ["console", "工业控制台"],
+                  ["brutal", "先锋硬边"]
+                ]}
+              />
+
+              <div className="ts-choice-row-2">
+                <SegGroup
+                  label="工作台页签栏风格"
+                  value={cfg.workbenchTabStyle}
+                  onChange={(v) => setCfg({ ...cfg, workbenchTabStyle: v })}
+                  options={[
+                    ["theme-auto", "跟随主题"],
+                    ["pill", "胶囊分段"],
+                    ["underline", "底部下划线"],
+                    ["segmented", "方角分栏"],
+                    ["compact", "超紧凑"]
+                  ]}
+                />
+                <SegGroup
+                  label="工作台卡片密度"
+                  value={cfg.workbenchDensity}
+                  onChange={(v) => setCfg({ ...cfg, workbenchDensity: v })}
+                  options={[
+                    ["compact", "紧凑高密"],
+                    ["comfortable", "标准舒适"]
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div className="ts-panel-block">
+              <div className="ts-block-head">
+                <span className="glass-eyebrow">CHAT STAGE · COMPOSER · 13 EXEC RAILS</span>
+                <h3>对话舞台、输入框与 13 套思考过程卡片</h3>
+              </div>
+
+              <SegGroup
+                label="对话排版风格"
+                value={cfg.chatStyle}
+                onChange={(v) => setCfg({ ...cfg, chatStyle: v })}
+                options={[
+                  ["theme-auto", "跟随主题"],
+                  ["editorial", "极简编辑"],
+                  ["architectural", "建筑脊线"],
+                  ["terminal", "终端指令"],
+                  ["messenger", "气泡消息"],
+                  ["magazine", "书册衬线"],
+                  ["brutal-zine", "先锋海报"],
+                  ["cyber-hud", "赛博 HUD"]
+                ]}
+              />
+
+              <div className="ts-choice-row-2">
+                <SegGroup
+                  label="阅读内容列宽"
+                  value={cfg.chatWidth}
+                  onChange={(v) => setCfg({ ...cfg, chatWidth: v })}
+                  options={[
+                    ["narrow", "书册窄列"],
+                    ["standard", "标准"],
+                    ["wide", "宽屏"],
+                    ["full", "全宽"]
+                  ]}
+                />
+                <SegGroup
+                  label="底部输入框形态"
+                  value={cfg.composerStyle}
+                  onChange={(v) => setCfg({ ...cfg, composerStyle: v })}
+                  options={[
+                    ["theme-auto", "跟随主题"],
+                    ["floating", "悬浮圆角"],
+                    ["docked", "贴底通栏"],
+                    ["minimal", "极简细线"],
+                    ["sharp", "硬朗直角"]
+                  ]}
+                />
+              </div>
+
+              <SegGroup
+                label="执行过程与思考卡片样式（全部 13 套）"
+                value={cfg.execRailStyle}
+                onChange={(v) => setCfg({ ...cfg, execRailStyle: v })}
+                options={[
+                  ["theme-auto", "跟随主题"],
+                  ["minimal", "极简无框"],
+                  ["capsule", "柔和胶囊"],
+                  ["left-rail", "左轨标线"],
+                  ["glass-pill", "琉璃丸囊"],
+                  ["terminal", "终端指令"],
+                  ["timeline-dot", "时间轴节点"],
+                  ["soft-chip", "柔和色块"],
+                  ["outlined-clean", "建筑细框"],
+                  ["accent-ribbon", "渐变丝带"],
+                  ["dashed-blueprint", "蓝图虚框"],
+                  ["elevated-float", "悬浮浮雕"],
+                  ["compact-inline", "超紧凑行"]
+                ]}
+              />
+            </div>
+
+            <div className="ts-panel-block">
+              <div className="ts-block-head">
+                <span className="glass-eyebrow">PER-REGION BACKGROUNDS (5 ZONES)</span>
+                <h3>各区域背景独立设置（随主题 / 极简默认 / 自选）</h3>
+              </div>
+              <div className="ts-region-bg-list">
+                {REGION_BG_KEYS.map(({ key, label }) => {
+                  const val = cfg[key];
+                  const isCustom = val !== "theme-auto" && val !== "studio-default";
+                  return (
+                    <div key={key} className="ts-region-row">
+                      <span className="ts-region-label">{label}</span>
+                      <div className="ts-region-btns">
+                        <button
+                          type="button"
+                          className={`ts-seg-btn ${val === "theme-auto" ? "active" : ""}`}
+                          onClick={() => setCfg({ ...cfg, [key]: "theme-auto" })}
+                        >
+                          跟随主题
+                        </button>
+                        <button
+                          type="button"
+                          className={`ts-seg-btn ${val === "studio-default" ? "active" : ""}`}
+                          onClick={() => setCfg({ ...cfg, [key]: "studio-default" })}
+                        >
+                          极简默认
+                        </button>
+                        <label className={`ts-color-pill-btn ${isCustom ? "active" : ""}`}>
+                          <input
+                            type="color"
+                            value={isCustom ? val : "#f5f5f7"}
+                            onChange={(e) =>
+                              setCfg({ ...cfg, [key as RegionBgKey]: e.target.value })
+                            }
+                          />
+                          <span>{isCustom ? val : "自选"}</span>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        ) : null}
+
+        {/* SUB-TAB 3: CUSTOM HEADER CONFIGURATOR */}
+        {subTab === "header" ? (
+          <div className="ts-panel-block">
+            <div className="ts-block-head">
+              <span className="glass-eyebrow">CUSTOM HEADER · 5 PRESETS &amp; 7 WIDGETS</span>
+              <h2>自定义顶栏形态与组件</h2>
+            </div>
+
+            <SegGroup
+              label="顶栏布局预设"
+              value={cfg.headerPreset}
+              onChange={(v) => setCfg({ ...cfg, headerPreset: v })}
+              options={[
+                ["theme-auto", "跟随主题推荐"],
+                ["strip", "高效直达"],
+                ["adaptive", "经典自适应"],
+                ["minimal", "极简聚焦"],
+                ["telemetry", "极客监控"]
+              ]}
+            />
+
+            <div className="ts-choice-row-2">
+              <SegGroup
+                label="手机端视图切换形态"
+                value={cfg.mobileViewMode}
+                onChange={(v) => setCfg({ ...cfg, mobileViewMode: v })}
+                options={[
+                  ["auto", "自动"],
+                  ["strip", "直达平铺胶囊"],
+                  ["dropdown", "下拉菜单"]
+                ]}
+              />
+              <SegGroup
+                label="灵动运行态脉冲显示"
+                value={cfg.livePulseMode}
+                onChange={(v) => setCfg({ ...cfg, livePulseMode: v })}
+                options={[
+                  ["auto", "自动"],
+                  ["active-only", "仅运行时"],
+                  ["always", "常驻"],
+                  ["off", "关闭"]
+                ]}
+              />
+            </div>
+
+            <div className="ts-choice-group">
+              <div className="ts-choice-label">顶栏组件逐项显隐</div>
+              <div className="ts-header-widget-cards">
+                {HEADER_WIDGET_LIST.map((w) => {
+                  const on = cfg.headerWidgets[w.id];
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setCfg({
+                          ...cfg,
+                          headerWidgets: { ...cfg.headerWidgets, [w.id]: !on }
+                        })
+                      }
+                      className={`ts-hw-row ${on ? "on" : ""}`}
+                    >
+                      <div>
+                        <strong>{w.label}</strong>
+                        <span>{w.desc}</span>
+                      </div>
+                      <span className={`macos-switch ${on ? "on" : ""}`} aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* SUB-TAB 4: WALLPAPER (IMG/GIF/MP4) + ALL 26 ANIMATION SCENES */}
+        {subTab === "backdrop26" ? (
+          <>
+            <div className="ts-panel-block">
+              <div className="ts-block-head">
+                <span className="glass-eyebrow">WALLPAPER · PNG / GIF / MP4・WEBM</span>
+                <h2>自定义背景图片 / 动态壁纸（可与下方 26 动效叠加）</h2>
+              </div>
+
+              <div className="ts-upload-box">
+                <div className="ts-upload-row">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm"
+                    style={{ display: "none" }}
+                    onChange={(e) => handleUploadMedia(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    className="btn-macos-primary sm"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload size={14} />
+                    <span>上传本地图片 / GIF / MP4・WebM (≤12MB)</span>
+                  </button>
+                  {cfg.canvasBgMedia !== "none" ? (
+                    <button
+                      type="button"
+                      className="btn-glass-soft sm"
+                      onClick={() => {
+                        setCfg({ ...cfg, canvasBgMedia: "none" });
+                        setUploadNote(null);
+                      }}
+                    >
+                      <X size={13} />
+                      <span>清除壁纸</span>
+                    </button>
+                  ) : null}
+                </div>
+
+                {uploadNote ? <div className="ts-upload-note">{uploadNote}</div> : null}
+
+                <div className="ts-url-apply-row">
+                  <input
+                    type="url"
+                    value={wallpaperDraft}
+                    onChange={(e) => setWallpaperDraft(e.target.value)}
+                    placeholder="粘贴 https:// 图片 / GIF / MP4 / WebM 外链..."
+                    aria-label="自定义壁纸链接"
+                  />
+                  <button
+                    type="button"
+                    className="btn-glass-soft sm"
+                    onClick={() => {
+                      const clean = wallpaperDraft.trim();
+                      if (!clean) return;
+                      setCfg({
+                        ...cfg,
+                        canvasBgMedia: clean,
+                        canvasBgMediaKind: /\.(mp4|webm)(\?|$)/i.test(clean) ? "video" : "image"
+                      });
+                      setUploadNote("已应用外链壁纸");
+                    }}
+                  >
+                    <ImageIcon size={14} />
+                    <span>应用链接</span>
+                  </button>
+                </div>
+
+                <div className="ts-choice-row-2">
+                  <SegGroup
+                    label="显示方式"
+                    value={cfg.canvasBgMediaFit}
+                    onChange={(v) => setCfg({ ...cfg, canvasBgMediaFit: v })}
+                    options={[
+                      ["cover", "等比铺满"],
+                      ["contain", "完整居中"],
+                      ["tile", "平铺纹理"]
+                    ]}
+                  />
+                  <SegGroup
+                    label="柔化（省电自动关闭）"
+                    value={cfg.canvasBgMediaBlur}
+                    onChange={(v) => setCfg({ ...cfg, canvasBgMediaBlur: v })}
+                    options={[
+                      ["none", "无（省电）"],
+                      ["soft", "轻柔"],
+                      ["deep", "景深"]
+                    ]}
+                  />
+                </div>
+
+                <SegGroup
+                  label="画面透明度（兼顾文字清晰）"
+                  value={cfg.canvasBgMediaOpacity}
+                  onChange={(v) => setCfg({ ...cfg, canvasBgMediaOpacity: v })}
+                  options={[
+                    ["subtle", "淡雅 16%"],
+                    ["soft", "柔和 28%"],
+                    ["balanced", "适中 45%"],
+                    ["vivid", "鲜明 68%"]
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div className="ts-panel-block">
+              <div className="ts-block-head-row">
+                <div>
+                  <span className="glass-eyebrow">26 AMBIENT SHADERS &amp; SCENES · FULL CATALOG</span>
+                  <h3>主对话背景动画设计模块（共 26 套）</h3>
+                </div>
+                <div className="ts-head-actions">
+                  <button
+                    type="button"
+                    className={`ts-seg-btn ${cfg.ambientScene === "theme-auto" ? "active" : ""}`}
+                    onClick={() => setCfg({ ...cfg, ambientScene: "theme-auto" })}
+                  >
+                    跟随主题
+                  </button>
+                  <button
+                    type="button"
+                    className={`ts-seg-btn ${cfg.ambientScene === "none" ? "active" : ""}`}
+                    onClick={() => setCfg({ ...cfg, ambientScene: "none" })}
+                  >
+                    关闭动画
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-glass-soft sm"
+                    onClick={() => {
+                      const picked =
+                        ALL_26_AMBIENT_SCENES[
+                          Math.floor(Math.random() * ALL_26_AMBIENT_SCENES.length)
+                        ]!;
+                      setCfg({ ...cfg, ambientScene: picked.id });
+                    }}
+                  >
+                    <Shuffle size={13} />
+                    <span>随机一款</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="ts-choice-row-2">
+                <SegGroup
+                  label="动画强度"
+                  value={cfg.sceneIntensity}
+                  onChange={(v) => setCfg({ ...cfg, sceneIntensity: v })}
+                  options={[
+                    ["subtle", "轻柔护眼"],
+                    ["balanced", "平衡默认"],
+                    ["vivid", "鲜明沉浸"]
+                  ]}
+                />
+                <SegGroup
+                  label="本机渲染模式（仅本机预览）"
+                  value={cfg.localRenderMode}
+                  onChange={(v) => setCfg({ ...cfg, localRenderMode: v })}
+                  options={[
+                    ["auto", "自动"],
+                    ["low", "低负载"],
+                    ["static", "静态"]
+                  ]}
+                />
+              </div>
+
+              <div className="ts-filter-row">
+                <div className="ts-search-pill">
+                  <Search size={14} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={sceneQuery}
+                    onChange={(e) => setSceneQuery(e.target.value)}
+                    placeholder="搜索 26 套动画名称或氛围（如：雨滴、初雪、落叶、恶灵、冰原）..."
+                    aria-label="搜索背景动画"
+                  />
+                </div>
+                <div className="ts-seg-wrap">
+                  {ALL_26_SCENE_CATEGORIES.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setSceneCat(c.id)}
+                      className={`ts-seg-btn ${sceneCat === c.id ? "active" : ""}`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="ts-26-grid">
+                {filteredScenes.map((sh) => {
+                  const active = effectiveSceneId === sh.id && cfg.ambientScene !== "none";
+                  return (
+                    <button
+                      key={sh.id}
+                      type="button"
+                      onClick={() => setCfg({ ...cfg, ambientScene: sh.id })}
+                      className={`ts-scene-card ${active ? "active" : ""}`}
+                    >
+                      <div className="ts-scene-top">
+                        <span
+                          className="ts-scene-orb"
+                          style={{
+                            background: `linear-gradient(135deg, ${sh.swatch[0]}, ${sh.swatch[1]})`
+                          }}
+                          aria-hidden="true"
+                        />
+                        <div className="ts-scene-title-wrap">
+                          <strong>{sh.name}</strong>
+                          <span className="ts-scene-tag">
+                            {sh.is3D ? "3D GLSL" : sh.isShader ? "GLSL" : "MINIMAL"}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="ts-scene-vibe">{sh.vibe}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        ) : null}
       </div>
 
-      {/* Right: Live Specimen Preview + Publish */}
+      {/* Right: macOS Liquid Glass Live Specimen Window */}
       <div className="ts-preview-col">
-        <div className="ts-preview-card">
-          <div className="ts-preview-toolbar">
-            <div>
-              <span className="specimen-index">LIVE SPECIMEN</span>
-              <div className="ts-preview-title">{cfg.name}</div>
+        <div className="macos-window-card">
+          <div className="macos-titlebar">
+            <div className="macos-lights" aria-hidden="true">
+              <span className="tl-red" />
+              <span className="tl-yellow" />
+              <span className="tl-green" />
+            </div>
+            <div className="macos-title-meta">
+              <strong>{cfg.name}</strong>
+              <span>
+                {activeSceneMeta ? activeSceneMeta.name : "纯净画布"} · {effectiveLayoutMode}
+              </span>
             </div>
             <div className="ts-preview-toggles">
               <button
@@ -1027,8 +1414,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                 onClick={() => setPreviewPolarity("light")}
                 aria-label="亮色预览"
               >
-                <Sun size={15} />
-                <span>亮色</span>
+                <Sun size={14} />
               </button>
               <button
                 type="button"
@@ -1036,8 +1422,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                 onClick={() => setPreviewPolarity("dark")}
                 aria-label="暗色预览"
               >
-                <Moon size={15} />
-                <span>暗色</span>
+                <Moon size={14} />
               </button>
               <button
                 type="button"
@@ -1045,7 +1430,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                 onClick={() => setPreviewViewport("desktop")}
                 aria-label="桌面端视口"
               >
-                <Monitor size={15} />
+                <Monitor size={14} />
               </button>
               <button
                 type="button"
@@ -1053,7 +1438,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                 onClick={() => setPreviewViewport("mobile")}
                 aria-label="手机端视口"
               >
-                <Smartphone size={15} />
+                <Smartphone size={14} />
               </button>
             </div>
           </div>
@@ -1063,41 +1448,73 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             style={{
               backgroundColor: activeBg,
               color: activeInk,
-              fontFamily: fontStackForVoice(cfg.fontVoice),
-              borderRadius: `${Math.min(18, cfg.radiusPx + 4)}px`
+              borderRadius: `${Math.min(20, cfg.radiusPx + 4)}px`
             }}
           >
-            {cfg.bgKind === "shader" ? (
+            {/* Wallpaper Layer (Image / GIF / Video) */}
+            {cfg.canvasBgMedia !== "none" && cfg.canvasBgMedia !== "theme-auto" ? (
+              isVideoWallpaper ? (
+                <video
+                  src={cfg.canvasBgMedia}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  className="ts-bg-video"
+                  style={{
+                    objectFit: cfg.canvasBgMediaFit === "contain" ? "contain" : "cover",
+                    opacity: OPACITY_MAP[cfg.canvasBgMediaOpacity],
+                    filter:
+                      cfg.canvasBgMediaBlur !== "none"
+                        ? `blur(${BLUR_MAP[cfg.canvasBgMediaBlur]}px)`
+                        : "none"
+                  }}
+                />
+              ) : (
+                <div
+                  className="ts-bg-image"
+                  style={{
+                    backgroundImage: `url(${cfg.canvasBgMedia})`,
+                    backgroundSize:
+                      cfg.canvasBgMediaFit === "tile"
+                        ? "220px"
+                        : cfg.canvasBgMediaFit,
+                    backgroundRepeat: cfg.canvasBgMediaFit === "tile" ? "repeat" : "no-repeat",
+                    opacity: OPACITY_MAP[cfg.canvasBgMediaOpacity],
+                    filter:
+                      cfg.canvasBgMediaBlur !== "none"
+                        ? `blur(${BLUR_MAP[cfg.canvasBgMediaBlur]}px)`
+                        : "none"
+                  }}
+                />
+              )
+            ) : null}
+
+            {/* Live WebGL 26-Scene Shader Layer (overlays cleanly with wallpaper!) */}
+            {activeShaderSrc ? (
               <SpecimenShaderCanvas
-                glslSource={BUILTIN_SPECIMEN_SHADERS[cfg.shaderKey]}
+                glslSource={activeShaderSrc}
                 isDark={previewPolarity === "dark"}
                 className={`ts-bg-shader intensity-${cfg.sceneIntensity}`}
               />
             ) : null}
-            {cfg.bgKind === "image" && cfg.customBgImageUrl.trim() ? (
-              <div
-                className="ts-bg-image"
-                style={{
-                  backgroundImage: `url(${cfg.customBgImageUrl.trim()})`,
-                  opacity: cfg.bgOpacity / 100,
-                  filter: cfg.bgBlurPx > 0 ? `blur(${cfg.bgBlurPx}px)` : "none"
-                }}
-              />
-            ) : null}
 
-            <div className={`ts-mock-shell layout-${cfg.layoutMode}`}>
-              {cfg.layoutMode !== "zen-focus" &&
-              cfg.layoutMode !== "topbar" &&
+            {/* Mock Codex Omni Live Shell */}
+            <div className={`ts-mock-shell layout-${effectiveLayoutMode}`}>
+              {effectiveLayoutMode !== "zen-focus" &&
+              effectiveLayoutMode !== "topbar" &&
               previewViewport === "desktop" ? (
                 <aside
                   className="ts-mock-sidebar"
                   style={{
-                    background: surfaceAlpha,
+                    background:
+                      cfg.sidebarBg !== "theme-auto" && cfg.sidebarBg !== "studio-default"
+                        ? cfg.sidebarBg
+                        : cfg.sidebarSurface === "solid"
+                          ? activeSurface
+                          : glassSurface,
                     borderRadius: `${cfg.radiusPx}px`,
-                    borderColor:
-                      previewPolarity === "dark"
-                        ? "rgba(255,255,255,0.12)"
-                        : "rgba(15,23,42,0.1)"
+                    order: effectiveLayoutMode === "right-rail" ? 2 : 0
                   }}
                 >
                   <div className="ts-mock-brand">
@@ -1116,20 +1533,21 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                 <header
                   className="ts-mock-header"
                   style={{
-                    background: cfg.headerSurface === "glass" ? surfaceAlpha : activeSurface,
-                    borderRadius: `${cfg.radiusPx}px`,
-                    borderColor:
-                      previewPolarity === "dark"
-                        ? "rgba(255,255,255,0.12)"
-                        : "rgba(15,23,42,0.1)"
+                    background:
+                      cfg.headerBg !== "theme-auto" && cfg.headerBg !== "studio-default"
+                        ? cfg.headerBg
+                        : glassSurface,
+                    borderRadius: `${cfg.radiusPx}px`
                   }}
                 >
                   <span className="ts-mock-crumb">
-                    {cfg.layoutMode} · {cfg.headerPreset}
+                    {baseTheme.name} · {cfg.execRailStyle}
                   </span>
-                  <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  <div className="ts-mock-header-pills">
                     {cfg.headerWidgets["host-metrics"] ? (
-                      <span className="ts-mock-pill-soft">CPU 12%</span>
+                      <span className="ts-mock-pill-soft">
+                        <Cpu size={10} /> 12%
+                      </span>
                     ) : null}
                     {cfg.headerWidgets["live-pulse"] ? (
                       <span className="ts-mock-pill" style={{ background: cfg.accent, color: "#fff" }}>
@@ -1144,43 +1562,45 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                     className="ts-mock-user-bubble"
                     style={{
                       background: activeSurface,
-                      borderRadius: `${cfg.radiusPx}px`,
-                      borderColor:
-                        previewPolarity === "dark"
-                          ? "rgba(255,255,255,0.14)"
-                          : "rgba(15,23,42,0.1)"
+                      borderRadius: `${cfg.radiusPx}px`
                     }}
                   >
-                    将所有主题、3D 着色器与顶栏设置打包为 .omni-pkg 热加载生效
+                    已同步 36 套主题、26 套实时动效与全套布局参数
                   </div>
-                  <div className="ts-mock-ai-block">
+                  <div className="ts-mock-ai-block" style={{ borderRadius: `${cfg.radiusPx}px` }}>
                     <div className="ts-mock-rail" style={{ borderLeftColor: cfg.accent }}>
                       <span>
-                        双极性 CSS 令牌 +{" "}
-                        {cfg.bgKind === "shader" ? `真 3D 着色器 (${cfg.shaderKey})` : cfg.bgKind}
+                        思考卡片：{cfg.execRailStyle} · 动效：{activeSceneMeta?.name ?? "无"}
                       </span>
                     </div>
                     <p>
-                      壳层 <strong>{cfg.layoutMode}</strong> · 顶栏{" "}
-                      <strong>{cfg.headerPreset}</strong> ({enabledHeaderWidgetsCount} 组件) · 宽度{" "}
-                      <strong>{cfg.chatWidth}</strong>。发布后在 Codex Omni「微内核插件中心」一键应用。
+                      壳层 <strong>{effectiveLayoutMode}</strong> · 首页{" "}
+                      <strong>{cfg.homeStyle}</strong> · 顶栏{" "}
+                      <strong>{cfg.headerPreset}</strong>。打包为 <code>.omni-pkg</code> 导入
+                      Codex Omni 即可一键全站生效。
                     </p>
                   </div>
                 </div>
 
                 <div
-                  className={`ts-mock-composer style-${cfg.composerStyle}`}
+                  className="ts-mock-composer"
                   style={{
-                    background: surfaceAlpha,
-                    borderRadius: `${cfg.radiusPx}px`,
-                    borderColor:
-                      previewPolarity === "dark"
-                        ? "rgba(255,255,255,0.16)"
-                        : "rgba(15,23,42,0.12)"
+                    background:
+                      cfg.composerBg !== "theme-auto" && cfg.composerBg !== "studio-default"
+                        ? cfg.composerBg
+                        : glassSurface,
+                    borderRadius:
+                      cfg.composerStyle === "sharp" ? "4px" : `${cfg.radiusPx}px`
                   }}
                 >
                   <span style={{ opacity: 0.65 }}>在 codex-omni 中输入指令...</span>
-                  <span className="ts-mock-send" style={{ background: cfg.accent }}>
+                  <span
+                    className="ts-mock-send"
+                    style={{
+                      background: cfg.accent,
+                      borderRadius: `${Math.max(6, cfg.radiusPx - 4)}px`
+                    }}
+                  >
                     发送
                   </span>
                 </div>
@@ -1188,15 +1608,24 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
             </div>
           </div>
 
+          <div className="ts-summary-pills">
+            <span>基底：{baseTheme.name}</span>
+            <span>动效：{activeSceneMeta?.name ?? "无"}</span>
+            <span>壳层：{effectiveLayoutMode}</span>
+            <span>
+              顶栏组件：{Object.values(cfg.headerWidgets).filter(Boolean).length}/7
+            </span>
+          </div>
+
           <div className="ts-action-bar">
             <button
               type="button"
               disabled={publishing}
               onClick={() => void handlePublish()}
-              className="btn-solid-primary"
+              className="btn-macos-primary"
             >
               <Rocket size={16} />
-              <span>{publishing ? "正在打包发布..." : "一键打包并发布到插件广场"}</span>
+              <span>{publishing ? "正在打包发布..." : "一键打包并发布 .omni-pkg"}</span>
             </button>
             <button
               type="button"
@@ -1208,7 +1637,7 @@ export function ThemeStudioPanel({ onPublishTheme, onOpenInIde }: ThemeStudioPan
                   styleCss: artifacts.styleCss
                 })
               }
-              className="btn-outline-ink"
+              className="btn-glass-soft"
             >
               <Code2 size={16} />
               <span>转为代码在创作台精修</span>
