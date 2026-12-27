@@ -8,19 +8,35 @@
 
 1. **通用平权微内核与 SDK（`packages/plugin-sdk` / `@codex-omni/plugin-sdk@0.3.0`）**：
    - `EffectScope`（`src/scope.ts`）：树形生命周期自动垃圾回收器，插件热重载、禁用或卸载时原子销毁全部 UI 区域、样式、着色器、命令、后端路由与定时器。
-   - `HookRegistry`（`src/hooks.ts`）：全链路 `tap`（事件监听）、`waterfall`（数据流管道变换）、`around`（洋葱圈拦截中间件），可拦截对话发送、工具执行、文件读写、命令执行与 HTTP 请求。
-   - `RegionRegistry`（`src/regions.ts`）：9 大标准 UI 区域的**增量扩展（`contribute`）**、**洋葱圈组件包装（`wrap`）**与**整块禁用替换（`replace` + `overrides`）**，内置故障隔离自动回退（`quarantineFaultedContribution`）。
+   - `HookRegistry`（`src/hooks.ts`）提供 `tap`、`waterfall`、`around` 三种机制。具体业务操作需要宿主在调用点显式触发。
+   - `RegionRegistry`（`src/regions.ts`）：支持 UI 区域的**增量扩展（`contribute`）**、**洋葱圈组件包装（`wrap`）**与**整块禁用替换（`replace` + `overrides`）**，内置故障隔离自动回退（`quarantineFaultedContribution`）。
    - `OmniPluginManifest` Schema v3（`src/manifest.ts`）：融合 VS Code `contributes` / `activationEvents` 与 Cordis `inject` / `provides` / `overrides` 的 Zod 强校验清单规范。
-   - `OmniKernel`（`src/kernel.ts`）与 16 大前后端 + AI 运行时服务契约（`src/services.ts`）：支持跨插件服务提供与装饰器包装、按需懒激活、冲突挂起与恢复、零停机 `hotReloadPlugin`。
+   - `OmniKernel`（`src/kernel.ts`）与前后端及 AI 运行时服务契约（`src/services.ts`）：支持跨插件服务提供与装饰器包装、按需懒激活、冲突挂起与恢复、零停机 `hotReloadPlugin`。
 2. **`.omni-pkg` 打包与 CLI 工具链（`packages/packager` / `omni-pkg` CLI）**：
    - 支持路径穿越防护、Gzip 高压缩归档、确定性 SHA-256 完整性签名校验，以及 `omni-pkg check | pack | publish | push` 命令行工作流。
 3. **可独立部署的插件广场与创作编译服务端（`apps/server`，默认端口 `8799`）**：
-   - 基于 Fastify 5 + `node:sqlite` + `esbuild`，内置 4 套官方标杆插件种子（**Arc 空间侧边栏整块替换包**、**全栈 GPU 状态栏探针**、**右侧工作台 SQL/API 调试舱**、**真 3D 冰原行者视效主题包**）。
+   - 基于 Fastify 5 + `node:sqlite` + `esbuild`，内置官方插件种子（**会话雷达**、**Arc 空间侧边栏整块替换包**、**全栈 GPU 状态栏探针**、**右侧工作台 SQL/API 调试舱**、**真 3D 冰原行者视效主题包**）。
    - 提供完整的 `/api/registry/*` 插件市场订阅源、`.omni-pkg` 下载、15ms TSX/TS 实时编译、Fork 二开工作区管理与 `/api/workspaces/:id/dev-push` 真机热连调推送代理，并托管生产前端静态产物。
 4. **插件广场（含在线微内核真机交互预览）+ 在线全栈创作 IDE 前端（`apps/web`）**：
    - 内置真实 `OmniKernel` 驱动的 `LiveKernelSimulator`：用户在插件广场点「实时预览效果」即可直接点击交互被替换后的侧边栏、状态栏、自定义工作台 Tab，并支持一键切换「启用插件 vs 原生默认」、深浅色极性、桌面/手机视口与 Region X-Ray 区域透视镜。
 
 ---
+
+## 插件能用到哪些宿主能力
+
+下表按 SDK v0.3.0 和当前同级宿主源码整理。开发时要同时检查服务注册、事件触发和界面挂载。只在 SDK 中声明服务或区域，插件运行时仍可能拿不到对应能力。
+
+| 扩展点 | 当前宿主已接通 | 还需宿主提供 |
+| --- | --- | --- |
+| 工程、会话、路由 | 工程列表、切换工程、已加载会话摘要、打开会话、订阅变化 | 跨工程异步查询、后台状态订阅、真实未读、停止原因和等待审批状态 |
+| 对话及开发工具 | 可包装输入区 | 注册已有的 `omni.conversation`、`omni.files`、`omni.git`、`omni.terminal` 服务，在真实操作中触发对应 Hook |
+| 视图与命令 | 侧栏与输入区的包装和替换、右侧标签、状态栏条目、主题、着色器 | 消息卡片和代码块挂载点、命令面板、快捷键、右键菜单及斜杠命令与插件命令总线的连接 |
+| 服务端 | 插件 RPC 路由、服务端推送、独立 KV HTTP 接口 | 注册 `server.db`、`server.cron` 和 `server.ai`，接通客户端消息回调和独立的外部 Webhook 路由 |
+| 运行边界 | 插件启停、热重载、资源清理、部分 UI 权限检查和渲染错误回退 | 独立插件运行环境，按操作校验权限，支持取消、超时、故障重启和诊断 |
+
+核对入口为宿主 `apps/web/src/features/workspace/{Workspace.tsx,project-sessions.ts,LiveWorkbench.tsx}`、`apps/web/src/kernel/PluginHostProvider.tsx` 及 `apps/server/src/plugin-host.ts`。Studio 的 `LiveKernelSimulator` 使用示例数据。它可以返回多个工程的会话，宿主的 `listByProject` 目前只在当前工程加载的会话中筛选，且 `unread` 固定为 `false`。
+
+**会话雷达**（`official.session-radar`）通过 `omni.projects`、`omni.sessions`、`omni.router` 订阅已加载会话。在右侧工作台可按标题、工程、客户端或模型搜索。雷达编号对应前六条结果。底栏优先跳转到待查看会话，随后在运行中的会话之间轮换。插件只将观察到的非当前会话从运行到停止的变化标为待查看，无法判断成功、失败或取消。打开该会话、重新运行、移出加载范围、刷新或停用会清除相应提示。
 
 ## 二、后续开发团队双仓库并行推进清单（M2 ~ M5 实施指南）
 

@@ -4,7 +4,7 @@ import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { buildOmniPackage, unpackOmniPackage } from "@omni-studio/packager";
 import { StudioDatabaseStore } from "./store.js";
-import { OFFICIAL_THEME_CATALOG_PACKAGES } from "./seeds.js";
+import { OFFICIAL_SEED_PLUGINS, OFFICIAL_THEME_CATALOG_PACKAGES } from "./seeds.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createStudioServer } from "./index.js";
 
@@ -89,7 +89,13 @@ describe("codex-omni-studio standalone server, RBAC & security hardening", () =>
         expect(pack.manifest.contributes.themes[0]?.scene).toBe("none");
       }
     }
-    expect(health.json().workspacesCount).toBe(7);
+    expect(health.json().workspacesCount).toBe(OFFICIAL_SEED_PLUGINS.length);
+    const radar = catalog.find(pkg => pkg.id === "official.session-radar")!;
+    const bundle = unpackOmniPackage((await app.inject(radar.downloadUrl)).rawPayload);
+    expect(bundle.manifest.permissions).toEqual(["workspace:read", "ui:workbench", "ui:statusbar"]);
+    expect(bundle.manifest.overrides).toEqual([]);
+    expect(bundle.files["dist/client.mjs"]?.content).toContain("registerView");
+    expect(bundle.files["src/client.tsx"]?.content).toContain("registerStatusbarItem");
     expect(health.json().setupRequired).toBe(true);
     expect(health.headers["x-content-type-options"]).toBe("nosniff");
     expect(health.headers["x-frame-options"]).toBe("DENY");

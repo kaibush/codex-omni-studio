@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import {
+  OmniPluginManifestSchema,
   type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
 import {
@@ -827,3 +828,25 @@ glacier.manifest.entrypoints = { client: "dist/client.mjs" };
 glacier.manifest.permissions.push("ui:regions:override");
 glacier.manifest.contributes.regions.push({ region: "theme.explore:plugin-glacier-3d", mode: "replace" });
 OFFICIAL_SEED_PLUGINS.push(glacier);
+
+OFFICIAL_SEED_PLUGINS.push({
+  manifest: OmniPluginManifestSchema.parse({
+    schemaVersion: 3,
+    id: "official.session-radar",
+    name: "会话雷达",
+    enName: "Session Radar",
+    version: "1.0.0",
+    kind: "workbench",
+    author: "Omni Core Team",
+    description: "搜索已加载的会话，点雷达编号直接跳转，也可切换工程。底栏优先打开刚停止运行的后台会话，再轮换查看运行中的任务。仅跟踪当前加载的会话，刷新或停用即清空提醒。",
+    inject: ["omni.projects", "omni.sessions", "omni.router"],
+    permissions: ["workspace:read", "ui:workbench", "ui:statusbar"],
+    entrypoints: { client: "dist/client.mjs" },
+    contributes: {
+      views: [{ id: "session-radar", container: "workbench.right", title: "会话雷达" }],
+      statusbar: [{ id: "radar-jump", alignment: "right", label: "会话跳转" }]
+    },
+    marketplace: { category: "workbench-tool", tags: ["工程切换", "会话搜索", "运行提醒", "状态栏"] }
+  }),
+  clientTsx: readFileSync(new URL("../../web/src/plugins/session-radar.tsx", import.meta.url), "utf8")
+});
