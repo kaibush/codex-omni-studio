@@ -1,3 +1,4 @@
+import { RecentSessionsPreview, RecentSettings } from "./RecentSessionsPreview";
 import { PreviewViewport } from "./PreviewViewport";
 import { PreviewComposer, PreviewConversation, WorkbenchPreview } from "./WorkbenchPreview";
 /**
@@ -35,6 +36,7 @@ import {
   Folder,
   FolderKanban,
   GitBranch,
+  History,
   Home,
   Menu,
   MessageSquare,
@@ -143,6 +145,14 @@ function scopeAndSanitizeCss(rawCss: string, scopeId: string): string {
   return out;
 }
 
+function attachStyle(container: HTMLElement, css: string, scopeClass: string, pluginId: string) {
+  const style = document.createElement("style");
+  style.dataset.omniSimStyle = pluginId;
+  style.textContent = scopeAndSanitizeCss(css, scopeClass);
+  container.appendChild(style);
+  return () => style.remove();
+}
+
 function pickContrastInk(hexOrColor: string | undefined): string {
   if (!hexOrColor) return "#ffffff";
   const m = hexOrColor.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
@@ -178,6 +188,9 @@ export function LiveKernelSimulator({
 }: SimulatorProps) {
   const declarativeTheme = manifest.contributes.themes?.[0] ?? null;
   const hostFrameRef = useRef<HTMLDivElement | null>(null);
+  const recentPreview = manifest.id === "official.recent-sessions-pro";
+  const [recentOpen, setRecentOpen] = useState(true);
+  const scopeClass = "sim-scope-" + React.useId().replace(/[^a-zA-Z0-9_-]/g, "-");
   const isDarkRef = useRef(initialDark);
   const [pluginEnabled, setPluginEnabled] = useState(true);
   const [isDark, setIsDark] = useState<boolean>(() =>
@@ -323,7 +336,7 @@ export function LiveKernelSimulator({
         subscribe
       });
 
-      nextKernel.provideCoreService(OmniServices.Theme, {
+      const themeService = {
         get resolvedPolarity(): "dark" | "light" { return isDarkRef.current ? "dark" : "light"; },
         activeThemeId: "studio",
         setActiveTheme: () => {},
@@ -334,8 +347,18 @@ export function LiveKernelSimulator({
           };
         },
         registerShader: () => () => {},
-        injectCss: () => () => {}
-      });
+        injectCss(css: string) {
+          const container = hostFrameRef.current;
+          if (cancelled || !container) return () => {};
+          return attachStyle(container, css, scopeClass, manifest.id);
+        }
+      };
+      nextKernel.provideCoreService(OmniServices.Theme, themeService);
+      nextKernel.provideScopedService(OmniServices.Theme, (_, scope) => ({
+        ...themeService,
+        get resolvedPolarity() { return themeService.resolvedPolarity; },
+        injectCss: css => scope.onDispose(themeService.injectCss(css))
+      }));
 
       // 2. Register Default `@omni-builtin/*` Plugins
       const mkBuiltin = (id: string, name: string): OmniPluginManifest => {
@@ -464,7 +487,7 @@ export function LiveKernelSimulator({
       unsub();
       void nextKernel.dispose();
     };
-  }, [manifest, compiledClientMjs, pluginEnabled, projects]);
+  }, [manifest, compiledClientMjs, pluginEnabled, projects, scopeClass]);
 
   // Inject plugin styleCss cleanly scoped to the simulator host frame
   useEffect(() => {
@@ -472,19 +495,10 @@ export function LiveKernelSimulator({
     const css = pluginEnabled && !runtimeError ? (styleCss ?? "").trim() : "";
     if (!container || !css) return;
 
-    const styleEl = document.createElement("style");
-    styleEl.setAttribute("data-omni-sim-style", manifest.id);
-    const scopeId = `sim-scope-${manifest.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-    styleEl.textContent = scopeAndSanitizeCss(css, scopeId);
-    container.appendChild(styleEl);
-
-    return () => {
-      styleEl.remove();
-    };
-  }, [manifest.id, pluginEnabled, styleCss, runtimeError]);
+    return attachStyle(container, css, scopeClass, manifest.id);
+  }, [manifest.id, pluginEnabled, styleCss, runtimeError, scopeClass]);
 
   void tick;
-  const scopeClass = `sim-scope-${manifest.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   // Fallback to declarative `manifest.contributes.themes[0]` so official theme packages render faithfully!
   const effectiveTheme = pluginEnabled && !runtimeError ? (customTheme ?? declarativeTheme) : null;
   const themePreview = effectiveTheme?.preview ?? null;
@@ -524,11 +538,12 @@ export function LiveKernelSimulator({
   );
   const showPluginStatusbar =
     xray || pluginStatusItems.length > 0;
-  const workbenchDefaultOpen = customViews.length > 0 || !isOverlayLayout;
+  const workbenchDefaultOpen = customViews.length > 0 || (!isOverlayLayout && !recentPreview);
   const desktopWorkbenchOpen = workbenchOverride ?? workbenchDefaultOpen;
 
   useEffect(() => {
     setDrawerOpen(false);
+    setRecentOpen(true);
     setDockExpanded(false);
     setWorkbenchOverride(null);
   }, [manifest.id, layoutMode]);
@@ -705,6 +720,7 @@ export function LiveKernelSimulator({
         </div>
       </div>
 
+      {recentPreview && <RecentSettings manifest={manifest} kernel={pluginEnabled ? kernel : null} />}
       {runtimeError || shaderError ? (
         <div className="sim-error-banner" role="alert">
           <AlertTriangle size={14} aria-hidden="true" />
@@ -961,6 +977,10 @@ export function LiveKernelSimulator({
                             <Menu size={13} />
                           </button>
                         ) : null}
+                        {recentPreview && <button type="button" className="sim-recent-toggle" aria-label="最近对话"
+                          aria-expanded={recentOpen} onClick={() => setRecentOpen(v => !v)}>
+                          <History size={15} />最近
+                        </button>}
                         <strong className="sim-header-title">
                           {activeSession?.title ?? "工作台会话"}
                         </strong>
@@ -989,6 +1009,15 @@ export function LiveKernelSimulator({
                       </div>
                     </header>
 
+                    {recentPreview && recentOpen && <RecentSessionsPreview
+                      sessions={sessions} projects={projects} currentId={activeSessionId}
+                      onClose={() => setRecentOpen(false)}
+                      onOpen={session => {
+                        setActiveProjectId(session.projectId);
+                        setActiveSessionId(session.id);
+                        setRecentOpen(false);
+                      }}
+                    />}
                     <div className="sim-timeline">
                       <div className="sim-timeline-content">
                         <PreviewConversation title={activeSession?.title ?? manifest.name} />

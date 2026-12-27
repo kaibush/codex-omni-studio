@@ -524,6 +524,17 @@ function PackageArtPreview({
     );
   }
 
+  if (pkg.id === "official.recent-sessions-pro") {
+    return <div className="mock-art-inner art-recent" aria-hidden="true">
+      <div>
+        <strong><History size={14} />最近对话</strong>
+        <span>重构微内核 <small>运行中</small></span>
+        <span>设计评审 <small>5 分钟前</small></span>
+        <span>发布记录 <small>昨天</small></span>
+      </div>
+    </div>;
+  }
+
   // Arc Spaces Sidebar UI Kit Preview
   if (pkg.kind === "ui-region" || pkg.category === "layout-sidebar") {
     return (

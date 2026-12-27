@@ -49,3 +49,71 @@
 @container (max-width: 285px) { .sample-actions span:nth-child(2){display:none} }
 .sim-host-frame.sim-layout-left-rail .sim-body-grid.sim-grid-desktop:not(.sim-no-workbench) {grid-template-columns:clamp(145px,16%,218px) minmax(0,1fr) clamp(238px,24%,340px)}
 .sim-host-frame.sim-layout-zen-focus .sim-body-grid.sim-grid-desktop:not(.sim-no-workbench) {grid-template-columns:minmax(0,1fr) 245px}
+
+/* The simulator supplies the native surface. The loaded plugin styles its named nav. */
+.sim-recent-settings {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) auto; align-items:center;
+  gap:10px 24px; flex:none; min-width:0; margin:0; padding:12px 16px;
+  color:var(--ink-2); font-size:12px; border:0; border-bottom:1px solid var(--hairline);
+}
+.sim-recent-settings:disabled { opacity:.55 }
+.sim-recent-settings label,.sim-recent-settings button,.sim-recent-toggle,.sim-recent-layer nav>div button {
+  display:flex; align-items:center; gap:6px; min-width:0; color:inherit; font:inherit;
+}
+.sim-recent-settings label { flex-wrap:wrap; accent-color:var(--accent) }
+.sim-recent-settings label:has(select) { justify-content:space-between }
+.sim-recent-settings select,.sim-recent-settings button {
+  border:1px solid var(--hairline-strong); color:var(--ink); background:var(--surface-solid);
+  border-radius:9px; font:inherit; padding:5px 8px; min-height:30px;
+}
+.sim-recent-settings input { margin:0; cursor:pointer }
+.sim-recent-settings input[type=range] { width:100%; height:16px }
+.sim-recent-settings output { margin-left:auto; font-variant-numeric:tabular-nums; color:var(--accent-hover) }
+.sim-recent-settings button { grid-column:5; grid-row:1/3; justify-content:center }
+.sim-recent-settings button:hover { background:var(--surface-2) }
+.sim-recent-toggle { flex:none; background:transparent; border:0; border-radius:8px; padding:6px 8px }
+.sim-recent-toggle[aria-expanded=true],.sim-recent-toggle:hover { background:var(--sim-surface-2) }
+.sim-recent-layer {
+  position:absolute; inset:50px 0 0; z-index:5; pointer-events:none;
+  --card:var(--sim-surface); --foreground:var(--sim-ink); --muted-foreground:var(--sim-muted);
+  --muted:var(--sim-surface-2); --border:var(--sim-border);
+}
+.sim-recent-layer>button { position:absolute; inset:0; pointer-events:auto; background:transparent; border:0 }
+.sim-recent-layer nav {
+  position:absolute; top:8px; right:12px; width:min(416px,calc(100% - 24px)); max-height:calc(100% - 18px);
+  pointer-events:auto; overflow:auto; overscroll-behavior:contain; padding:7px; color:var(--foreground);
+  background:color-mix(in srgb,var(--card) 98%,transparent); border:1px solid var(--border);
+  border-radius:12px; box-shadow:0 12px 32px #0002; font-size:12px;
+}
+.sim-recent-layer nav>div,.sim-recent-layer small { display:flex; align-items:center; justify-content:space-between }
+.sim-recent-layer nav>div { padding:1px 6px 6px 10px; border-bottom:1px solid var(--border); margin-bottom:5px }
+.sim-recent-layer nav button { font:inherit; color:var(--muted-foreground); background:transparent; border:0; border-radius:9px; padding:8px }
+.sim-recent-layer nav>button { display:block; width:100%; text-align:left; padding:9px 10px }
+.sim-recent-layer nav button:hover,.sim-recent-layer nav button[aria-current=true] { background:var(--muted); color:var(--foreground) }
+.sim-recent-layer nav>button>span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.sim-recent-layer small { color:var(--muted-foreground); margin-top:5px; font-size:11px }
+.sim-recent-layer [data-running=true] { color:var(--foreground); background:#22c55e26; border-radius:5px; padding:1px 5px }
+@media (max-width:1000px) {
+  .sim-recent-settings { gap:8px 12px; padding:10px; grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .sim-recent-settings button { grid-column:4; grid-row:3 }
+  .sim-recent-settings label:has(input[type=checkbox]) { grid-row:3 }
+}
+@media (max-width:680px) {
+  .sim-recent-settings { grid-template-columns:repeat(2,minmax(0,1fr)); max-height:30dvh; overflow:auto; font-size:11px }
+  .sim-recent-settings label:has(input[type=checkbox]) { grid-row:auto }
+  .sim-recent-settings button { grid-column:1/-1; grid-row:auto }
+  .sim-recent-settings input[type=range] { height:20px }
+  .sim-recent-settings select { padding-inline:3px }
+}
+
+.art-recent {
+  background:radial-gradient(ellipse at 90% 15%,#bff3df,transparent 58%),linear-gradient(130deg,#91a9f2,#dcecff 56%,#a5bfdc);
+  color:#18233d; font-size:11px;
+}
+.art-recent>div {
+  width:min(89%,240px); padding:8px; background:#ffffffb8; border:1px solid #fffd;
+  border-radius:15px; box-shadow:0 12px 26px -10px #16377150;
+}
+.art-recent strong,.art-recent span { display:flex; gap:5px; align-items:center; padding:5px 8px }
+.art-recent span { justify-content:space-between; color:#586687 }
+.art-recent span:first-of-type { background:#d9e7fc; border-radius:8px; color:#183e77 }

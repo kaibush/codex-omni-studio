@@ -90,6 +90,15 @@ describe("codex-omni-studio standalone server, RBAC & security hardening", () =>
       }
     }
     expect(health.json().workspacesCount).toBe(OFFICIAL_SEED_PLUGINS.length);
+    const recent = catalog.find(pkg => pkg.id === "official.recent-sessions-pro")!;
+    const recentBundle = unpackOmniPackage((await app.inject(recent.downloadUrl)).rawPayload);
+    expect(recentBundle.manifest.permissions).toEqual(["ui:theme"]);
+    expect(recentBundle.manifest.inject).toEqual(["omni.theme"]);
+    expect(recentBundle.manifest.overrides).toEqual([]);
+    expect(Object.fromEntries(recentBundle.manifest.contributes.configuration.map(f => [f.key, f.default])))
+      .toEqual({ side: "right", width: 420, opacity: 80, blur: 12, radius: 16, theme: "auto", shadow: true, mobile: true });
+    expect(recentBundle.files["dist/client.mjs"]?.content).toContain("injectCss");
+    expect(recentBundle.files["src/client.tsx"]?.content).toContain("settings.onChange");
     const radar = catalog.find(pkg => pkg.id === "official.session-radar")!;
     const bundle = unpackOmniPackage((await app.inject(radar.downloadUrl)).rawPayload);
     expect(bundle.manifest.permissions).toEqual(["workspace:read", "ui:workbench", "ui:statusbar"]);

@@ -850,3 +850,37 @@ OFFICIAL_SEED_PLUGINS.push({
   }),
   clientTsx: readFileSync(new URL("../../web/src/plugins/session-radar.tsx", import.meta.url), "utf8")
 });
+
+OFFICIAL_SEED_PLUGINS.push({
+  manifest: OmniPluginManifestSchema.parse({
+    schemaVersion: 3,
+    id: "official.recent-sessions-pro",
+    name: "最近对话增强",
+    enName: "Recent Sessions Pro",
+    version: "1.0.0",
+    kind: "ui-region",
+    author: "Omni Core Team",
+    description: "自定义顶栏「最近对话」的停靠位置、宽度、背景、模糊、圆角和阴影。安装后在插件设置中调整，保留原生排序、运行状态和跳转。仅修改外观，无需读取会话。",
+    inject: ["omni.theme"],
+    permissions: ["ui:theme"],
+    entrypoints: { client: "dist/client.mjs" },
+    contributes: {
+      configuration: [
+        { key: "side", label: "显示位置", type: "select", default: "right", options: [
+          { label: "左侧", value: "left" }, { label: "右侧", value: "right" }
+        ] },
+        { key: "width", label: "面板宽度 (px)", type: "number", min: 280, max: 800, default: 420 },
+        { key: "opacity", label: "背景不透明度 (%)", type: "number", min: 0, max: 100, default: 80 },
+        { key: "blur", label: "背景模糊 (px)", description: "宿主启用动态背景时可能暂停模糊效果。", type: "number", min: 0, max: 40, default: 12 },
+        { key: "radius", label: "面板圆角 (px)", type: "number", min: 0, max: 36, default: 16 },
+        { key: "theme", label: "面板配色", type: "select", default: "auto", options: [
+          { label: "跟随主题", value: "auto" }, { label: "浅色", value: "light" }, { label: "深色", value: "dark" }
+        ] },
+        { key: "shadow", label: "面板阴影", type: "boolean", default: true },
+        { key: "mobile", label: "窄屏铺满", description: "窄屏下使用可用宽度，保留两侧安全间距。", type: "boolean", default: true }
+      ]
+    },
+    marketplace: { category: "workbench-tool", tags: ["最近对话", "浮层", "毛玻璃", "左右停靠"] }
+  }),
+  clientTsx: readFileSync(new URL("../../web/src/plugins/recent-sessions-pro.tsx", import.meta.url), "utf8")
+});
