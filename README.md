@@ -113,4 +113,6 @@ curl -fsS -X POST "https://your-studio.example.com/api/registry/publish" \
 - `apps/web`：React 19 + Vite 7 插件市场、主题工坊、创作台与 `LiveKernelSimulator`
 - `releases/`：离线归档包与 `SHA256SUMS` 校验清单
 
+官方主题与插件独立研发仓库（支持 GitHub Actions 自动打包并免重启热发布到本服务）：[`codex-omni-extensions`](https://github.com/kaibush/codex-omni-extensions)。
+
 更多架构细节与双仓库扩展点对照见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
