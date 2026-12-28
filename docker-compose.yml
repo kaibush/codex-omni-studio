@@ -1,7 +1,6 @@
 services:
   omni-studio:
-    build: .
-    image: codex-omni-studio:local
+    image: ${OMNI_STUDIO_IMAGE:-ghcr.io/kaibush/codex-omni-studio:latest}
     container_name: omni-studio
     restart: unless-stopped
     ports:
@@ -10,7 +9,7 @@ services:
       - ${OMNI_STUDIO_HOST_DATA_DIR:-/var/lib/codex-omni-studio}:/app/data
     env_file:
       - path: ${OMNI_STUDIO_ENV_FILE:-/var/lib/codex-omni-studio/omni-studio.env}
-        required: false
+        required: true
     environment:
       OMNI_STUDIO_HOST: "0.0.0.0"
       OMNI_STUDIO_PORT: "8799"

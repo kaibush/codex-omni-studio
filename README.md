@@ -36,11 +36,16 @@ OMNI_STUDIO_CORS_ORIGINS=https://cloud.lvyrix.com
 OMNI_STUDIO_PUBLISH_TOKEN=replace-with-strong-token
 ```
 
-然后使用根目录的 `docker-compose.yml` 一键启动或无损更新镜像（会自动挂载数据卷与环境文件，永不丢失配置）：
+根目录的 `docker-compose.yml` 默认使用 GitHub Actions 构建并发布到 GHCR 的镜像，挂载原有数据目录，并加载上述环境文件。更新时先拉取镜像，再重建服务容器：
 
 ```bash
-docker compose up -d --build
+docker compose --env-file /var/lib/codex-omni-studio/omni-studio.env pull
+docker compose --env-file /var/lib/codex-omni-studio/omni-studio.env up -d --no-build
 ```
+
+可在环境文件中设置 `OMNI_STUDIO_IMAGE=ghcr.io/kaibush/codex-omni-studio:sha-<提交短哈希>` 固定镜像版本。通过 `OMNI_STUDIO_HOST_DATA_DIR` 和 `OMNI_STUDIO_ENV_FILE` 可分别指定宿主机数据目录及容器环境文件；缺少环境文件时 Compose 会报错，避免遗漏配置。
+
+本地构建时执行 `docker build -t codex-omni-studio:local .`，随后用 `OMNI_STUDIO_IMAGE=codex-omni-studio:local docker compose --env-file /var/lib/codex-omni-studio/omni-studio.env up -d --no-build` 启动。
 
 常用环境变量（前缀统一为 `OMNI_STUDIO_*`）：
 
