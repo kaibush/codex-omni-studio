@@ -15,8 +15,8 @@
 2. **`.omni-pkg` 打包与 CLI 工具链（`packages/packager` / `omni-pkg` CLI）**：
    - 支持路径穿越防护、Gzip 高压缩归档、确定性 SHA-256 完整性签名校验，以及 `omni-pkg check | pack | publish | push` 命令行工作流。
 3. **可独立部署的插件广场与创作编译服务端（`apps/server`，默认端口 `8799`）**：
-   - 基于 Fastify 5 + `node:sqlite` + `esbuild`，内置官方插件种子（**会话雷达**、**Arc 空间侧边栏整块替换包**、**全栈 GPU 状态栏探针**、**右侧工作台 SQL/API 调试舱**、**真 3D 冰原行者视效主题包**）。
-   - 提供完整的 `/api/registry/*` 插件市场订阅源、`.omni-pkg` 下载、15ms TSX/TS 实时编译、Fork 二开工作区管理与 `/api/workspaces/:id/dev-push` 真机热连调推送代理，并托管生产前端静态产物。
+   - 基于 Fastify 5 + `node:sqlite` + `esbuild`，内置官方插件种子（**背景调光台**、**最近对话增强**、**会话雷达**、**Arc 空间侧边栏整块替换包**、**全栈 GPU 状态栏探针**、**右侧工作台 SQL/API 调试舱**、**自然光影系列主题包**等）。
+   - 提供完整的 `/api/registry/*` 插件市场订阅源、`.omni-pkg` 下载、**包内视觉资源热读取（`/api/registry/packages/:id/:version/assets/*` 与 `/api/registry/packages/:id/assets/*`，带 LRU 缓存、ETag 与 SVG CSP 隔离）**、二进制 `.omni-pkg` 热上传（重启时 `ensureSeeded()` 自动比对 Semver 防止热发布高版本被镜像种子降级）、15ms TSX/TS 实时编译、Fork 二开工作区管理与 `/api/workspaces/:id/dev-push` 真机热连调推送代理，并托管生产前端静态产物。
 4. **插件广场（含在线微内核真机交互预览）+ 在线全栈创作 IDE 前端（`apps/web`）**：
    - 内置真实 `OmniKernel` 驱动的 `LiveKernelSimulator`：用户在插件广场点「实时预览效果」即可直接点击交互被替换后的侧边栏、状态栏、自定义工作台 Tab，并支持一键切换「启用插件 vs 原生默认」、深浅色极性、桌面/手机视口与 Region X-Ray 区域透视镜。
 
