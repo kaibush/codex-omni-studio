@@ -117,3 +117,18 @@
 .art-recent strong,.art-recent span { display:flex; gap:5px; align-items:center; padding:5px 8px }
 .art-recent span { justify-content:space-between; color:#586687 }
 .art-recent span:first-of-type { background:#d9e7fc; border-radius:8px; color:#183e77 }
+
+.art-tuner {
+  background:radial-gradient(circle at 80% 34%,#fce3c2 0%,transparent 48%),radial-gradient(circle at 22% 76%,#9cc4d8 0%,transparent 52%),linear-gradient(135deg,#8cb0c7,#d7e6ef 52%,#edd2b1);
+  color:#172235; font-size:11px;
+}
+.art-tuner>div {
+  width:min(88%,236px); padding:10px 11px; background:#ffffffc8; border:1px solid #fffd;
+  border-radius:15px; box-shadow:0 12px 26px -10px #16375148;
+  display:flex; flex-direction:column; gap:4px;
+}
+.art-tuner strong { display:flex; align-items:center; gap:5px; margin-bottom:2px; font-size:11.5px }
+.art-tuner strong small { margin-left:auto; padding:1px 6px; border-radius:999px; background:#e4eef9; color:#2b548a; font-size:9.5px; font-weight:500 }
+.art-tuner .tuner-row { display:flex; justify-content:space-between; color:#526178; font-size:10.5px }
+.art-tuner .tuner-track { height:4px; border-radius:999px; background:#d7e1ec; overflow:hidden; margin-bottom:2px }
+.art-tuner .tuner-track i { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#3b82f6,#60a5fa) }

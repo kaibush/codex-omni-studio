@@ -43,21 +43,32 @@ def noise(w, h):
 
 
 def rain():
-    img = wash(rgb('d7e5ed','151e29'),
-               (rgb('9cb9ca','121b26'), .06, .18, .38, .54),
-               (rgb('99bcc3','122027'), .88, .90, .38, .44),
-               (rgb('e9f2f6','1b2837'), .48, .46, .32, .44))
-    # Pure soft bokeh backdrop; all sparse raindrops live in SVG so static & live stay unified.
-    bokehs = [
-        (.77, .60, .17, .22, rgb('f4d3b0','b57d50'), .28 if dark else .68),
-        (.86, .28, .15, .19, rgb('fcebd6','dda46e'), .22 if dark else .48),
-        (.06, .34, .14, .18, rgb('f4d3b0','b57d50'), .16 if dark else .22),
-        (.19, .26, .20, .25, rgb('b7d3e3','2b4b64'), .24 if dark else .56),
-        (.24, .78, .18, .22, rgb('b7d3e3','2b4b64'), .18 if dark else .44),
-        (.54, .22, .16, .20, rgb('b7d3e3','2b4b64'), .12 if dark else .28),
+    img = wash(rgb('c6dbe6','131c28'),
+               (rgb('759ab1','0c131d'), .06, .20, .38, .58),
+               (rgb('6a98a1','10232b'), .84, .94, .44, .38),
+               (rgb('f2cfa8','5c3c24'), .80, .44, .30, .40),
+               (rgb('e5eff5','1b2939'), .38, .44, .30, .42))
+    # Layered optical rain-window bokeh discs; all sparse raindrops live in SVG so static & live stay unified.
+    orbs = [
+        (.80, .42, .22, rgb('f9dfb9','b87946'), .26 if dark else .42, .08 if dark else .12),
+        (.68, .62, .14, rgb('f6cea1','c8864e'), .22 if dark else .34, .10 if dark else .16),
+        (.88, .66, .16, rgb('fbe6c7','d8995e'), .24 if dark else .36, .09 if dark else .14),
+        (.74, .24, .11, rgb('fff6e6','f2c58f'), .24 if dark else .38, .12 if dark else .18),
+        (.92, .30, .13, rgb('f5d2ab','c4844c'), .20 if dark else .30, .08 if dark else .12),
+        (.60, .46, .085, rgb('fff8ee','e8b882'), .18 if dark else .28, .09 if dark else .14),
+        (.83, .53, .075, rgb('fff7e8','f6cf9b'), .26 if dark else .36, .14 if dark else .20),
+        (.65, .33, .060, rgb('e4f1f8','4e7e98'), .20 if dark else .26, .10 if dark else .14),
+        (.18, .32, .18, rgb('a6cadc','26455c'), .30 if dark else .30, .10 if dark else .10),
+        (.28, .72, .15, rgb('b4d7e3','2a5266'), .28 if dark else .28, .10 if dark else .12),
+        (.12, .66, .10, rgb('e8f4f8','44738d'), .22 if dark else .24, .10 if dark else .12),
+        (.50, .78, .12, rgb('cce4ec','2c5368'), .22 if dark else .24, .08 if dark else .10),
+        (.95, .50, .065, rgb('fff5e4','f2c790'), .22 if dark else .32, .12 if dark else .18),
     ]
-    for bx, by, rx, ry, col, strength in bokehs:
-        img = paint(img, col, np.exp(-(((X - bx) / rx) ** 2 + ((Y - by) / ry) ** 2)) * strength)
+    for ox, oy, rad, col, core_a, rim_a in orbs:
+        d = np.hypot((X - ox) * 1.6, Y - oy) / rad
+        disc = 1.0 / (1.0 + np.exp(np.clip((d - .92) * 5.2, -30, 30)))
+        rim = np.exp(-((d - .88) / .22) ** 2)
+        img = paint(img, col, disc * core_a + rim * rim_a)
     return img
 
 

@@ -762,7 +762,7 @@ const catalog: SeedPluginTemplate[] = STUDIO_PRESETS.filter(
     id: theme.id === "plugin-glacier-3d" ? "official.glacier-cyber-3d-suite" : `official.theme.${theme.id}`,
     name: POSTCARDS.includes(theme) ? theme.name : `${theme.name} · 官方主题包`,
     enName: theme.enName,
-    version: theme.id === "plugin-glacier-3d" ? "3.3.0" : theme.id === "rain-pond" ? "1.3.1" : POSTCARDS.includes(theme) ? "1.2.0" : "1.0.0",
+    version: theme.id === "plugin-glacier-3d" ? "3.3.0" : theme.id === "rain-pond" ? "1.3.2" : POSTCARDS.includes(theme) ? "1.2.0" : "1.0.0",
     kind: "theme",
     author: "Omni Core Team",
     description: `${theme.description}（${theme.layoutHint}）`,
@@ -883,4 +883,45 @@ OFFICIAL_SEED_PLUGINS.push({
     marketplace: { category: "workbench-tool", tags: ["最近对话", "浮层", "毛玻璃", "左右停靠"] }
   }),
   clientTsx: readFileSync(new URL("../../web/src/plugins/recent-sessions-pro.tsx", import.meta.url), "utf8")
+});
+
+OFFICIAL_SEED_PLUGINS.push({
+  manifest: OmniPluginManifestSchema.parse({
+    schemaVersion: 3,
+    id: "official.background-tuner",
+    name: "背景调光台",
+    enName: "Background Tuner",
+    version: "1.0.0",
+    kind: "ui-region",
+    author: "Omni Core Team",
+    description:
+      "悬浮实时调节壁纸与动态场景背景的透明度、明亮度、对比度、饱和度与柔焦模糊。支持拖拽定位、按住对比原图、一键快捷预设与浅/深色分套记忆，不修改微内核，停用即无损还原。",
+    inject: ["omni.theme"],
+    permissions: ["ui:theme", "ui:statusbar"],
+    entrypoints: { client: "dist/client.mjs" },
+    contributes: {
+      statusbar: [{ id: "bg-tuner-trigger", alignment: "right", label: "背景调光" }],
+      commands: [
+        {
+          command: "bg-tuner.toggle",
+          title: "背景调光台：打开 / 关闭悬浮面板",
+          keybinding: "Mod+Shift+B",
+          slash: "/bg-tune"
+        }
+      ],
+      configuration: [
+        { key: "opacity", label: "背景透明度 (%)", type: "number", min: 0, max: 100, default: 100 },
+        { key: "brightness", label: "明亮度 (%)", type: "number", min: 40, max: 160, default: 100 },
+        { key: "contrast", label: "对比度 (%)", type: "number", min: 60, max: 150, default: 100 },
+        { key: "saturate", label: "饱和度 (%)", type: "number", min: 0, max: 180, default: 100 },
+        { key: "blur", label: "柔焦模糊 (px)", type: "number", min: 0, max: 24, default: 0 },
+        { key: "separatePolarity", label: "浅色 / 深色分别记忆", type: "boolean", default: true }
+      ]
+    },
+    marketplace: {
+      category: "workbench-tool",
+      tags: ["背景调光", "悬浮窗", "透明度", "明亮度", "壁纸增强"]
+    }
+  }),
+  clientTsx: readFileSync(new URL("../../web/src/plugins/background-tuner.tsx", import.meta.url), "utf8")
 });

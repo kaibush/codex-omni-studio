@@ -535,6 +535,20 @@ function PackageArtPreview({
     </div>;
   }
 
+  if (pkg.id === "official.background-tuner") {
+    return <div className="mock-art-inner art-tuner" aria-hidden="true">
+      <div>
+        <strong><Sliders size={13} />背景调光台 <small>浅色</small></strong>
+        <div className="tuner-row"><span>透明度</span><small>78%</small></div>
+        <div className="tuner-track"><i style={{ width: "78%" }} /></div>
+        <div className="tuner-row"><span>明亮度</span><small>105%</small></div>
+        <div className="tuner-track"><i style={{ width: "62%" }} /></div>
+        <div className="tuner-row"><span>柔焦模糊</span><small>4px</small></div>
+        <div className="tuner-track"><i style={{ width: "26%" }} /></div>
+      </div>
+    </div>;
+  }
+
   // Arc Spaces Sidebar UI Kit Preview
   if (pkg.kind === "ui-region" || pkg.category === "layout-sidebar") {
     return (

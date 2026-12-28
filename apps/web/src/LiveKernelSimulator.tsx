@@ -514,7 +514,9 @@ export function LiveKernelSimulator({
   const effectiveTheme = pluginEnabled && !runtimeError ? (customTheme ?? declarativeTheme) : null;
   const themePreview = effectiveTheme?.preview ?? null;
   const themeSceneId = effectiveTheme?.scene ?? "";
-  const art = illustrationFile(effectiveTheme?.layoutConfig?.canvasBgMedia);
+  const art =
+    illustrationFile(effectiveTheme?.layoutConfig?.canvasBgMedia) ??
+    (manifest.id === "official.background-tuner" ? "rain-vista.svg" : null);
   const reduced = useReducedMotion();
   const Explore = effectiveTheme && kernel?.regions.resolveRegion(`theme.explore:${effectiveTheme.id}`).component;
   const effectiveShaderGlsl = runtimeError || art ? "" :
