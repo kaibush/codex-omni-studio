@@ -150,7 +150,7 @@ export async function createStudioServer(
   });
 
   app.addContentTypeParser(
-    "application/octet-stream",
+    ["application/octet-stream", "application/gzip", "application/x-gzip"],
     { parseAs: "buffer" },
     (_req, body, done) => {
       done(null, body);
@@ -684,6 +684,41 @@ export async function createStudioServer(
     reply.header("content-type", "application/gzip");
     reply.header("content-disposition", `attachment; filename="${filename}"`);
     return reply.send(archive);
+  });
+
+  const servePackageAsset = (
+    req: FastifyRequest,
+    reply: FastifyReply,
+    id: string,
+    version: string | undefined,
+    assetPath: string,
+    immutable: boolean
+  ) => {
+    const asset = store.readPackageAsset(id, version, assetPath);
+    if (!asset) return reply.code(404).send({ error: "Package asset not found" });
+    reply.header("etag", asset.etag);
+    reply.header(
+      "cache-control",
+      immutable ? "public, max-age=31536000, immutable" : "public, max-age=60, must-revalidate"
+    );
+    if (req.headers["if-none-match"] === asset.etag) {
+      return reply.code(304).send();
+    }
+    reply.header("content-type", asset.contentType);
+    if (asset.isSvg) {
+      reply.header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+    }
+    return reply.send(asset.buffer);
+  };
+
+  app.get("/api/registry/packages/:id/:version/assets/*", async (req, reply) => {
+    const params = req.params as { id: string; version: string; "*": string };
+    return servePackageAsset(req, reply, params.id, params.version, params["*"] ?? "", true);
+  });
+
+  app.get("/api/registry/packages/:id/assets/*", async (req, reply) => {
+    const params = req.params as { id: string; "*": string };
+    return servePackageAsset(req, reply, params.id, undefined, params["*"] ?? "", false);
   });
 
   // --- Protected Marketplace Write APIs (developer / admin + ownership + official lock) ---

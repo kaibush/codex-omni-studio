@@ -504,19 +504,51 @@ export function SpecimenShaderCanvas({
   return <canvas ref={canvasRef} className={`specimen-gl-canvas ${className}`} aria-hidden="true" />;
 }
 
+export interface PackageAssetRef {
+  id: string;
+  version: string;
+}
+
+const SAFE_MEDIA_ASSET_RE =
+  /^asset:\/\/([a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9._-]+)*\.(?:svg|webp|png|jpe?g|gif|avif))$/i;
+
+export function packageAssetFile(media: unknown): string | undefined {
+  if (typeof media !== "string") return undefined;
+  const match = media.match(SAFE_MEDIA_ASSET_RE);
+  if (!match) return undefined;
+  const rel = match[1]!;
+  if (rel.includes("..")) return undefined;
+  return rel;
+}
+
 // WebKit can repaint just the animated regions when only the SVG fragment
 // changes. Keep the fragment for :target and isolate each decoded resource.
-export function illustrationSrc(file: string, dark: boolean, animate: boolean) {
+export function illustrationSrc(
+  file: string,
+  dark: boolean,
+  animate: boolean,
+  packageRef?: PackageAssetRef
+) {
   const variant = dark ? (animate ? "night-live" : "night") : (animate ? "live" : "day");
+  if (packageRef) {
+    const clean = file.replace(/^\/+/, "");
+    const base = `./api/registry/packages/${encodeURIComponent(packageRef.id)}/${encodeURIComponent(packageRef.version)}/assets/${clean}`;
+    return clean.toLowerCase().endsWith(".svg") ? `${base}?variant=${variant}#${variant}` : base;
+  }
   return `./${studioArtwork(file)}?variant=${variant}#${variant}`;
 }
 
-export function Illustration({ file, dark, live, className = "" }: {
-  file: string; dark: boolean; live: boolean; className?: string;
+export function Illustration({ file, dark, live, packageRef, className = "" }: {
+  file: string; dark: boolean; live: boolean; packageRef?: PackageAssetRef | undefined; className?: string;
 }) {
   const reduced = useReducedMotion();
   const [visible, setVisible] = useState(false);
-  const src = illustrationSrc(file, dark, live && visible && !reduced);
+  const [fallbackStatic, setFallbackStatic] = useState(false);
+  useEffect(() => {
+    setFallbackStatic(false);
+  }, [file, packageRef?.id, packageRef?.version]);
+  const activeRef = fallbackStatic ? undefined : packageRef;
+  const src = illustrationSrc(file, dark, live && visible && !reduced, activeRef);
   const [loaded, setLoaded] = useState("");
   const displayed = loaded || src;
   const ref = useRef<HTMLImageElement>(null);
@@ -544,6 +576,7 @@ export function Illustration({ file, dark, live, className = "" }: {
       className={`specimen-gl-canvas ${className}`} width={1200} height={760}
       style={url === displayed ? undefined : { visibility: "hidden" }}
       onLoad={url === src ? () => setLoaded(url) : undefined}
+      onError={url === src && activeRef ? () => setFallbackStatic(true) : undefined}
       loading={url !== displayed ? "eager" : "lazy"} alt="" />
   ))}</>;
 }

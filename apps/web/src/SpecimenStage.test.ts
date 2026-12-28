@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { illustrationSrc } from "./SpecimenStage";
+import { illustrationSrc, packageAssetFile } from "./SpecimenStage";
 
 describe("illustration rendering", () => {
   it("loads a distinct resource for each day, night and motion state", () => {
@@ -14,5 +14,26 @@ describe("illustration rendering", () => {
   it("resolves legacy glacier artwork before selecting the variant", () => {
     expect(illustrationSrc("illustrations/glacier-vista.svg", true, true))
       .toEqual(illustrationSrc("illustrations/glacier-route.svg", true, true));
+  });
+
+  it("resolves hot-published package assets for SVG and raster wallpapers safely", () => {
+    expect(packageAssetFile("asset://illustrations/rain-vista.svg")).toBe("illustrations/rain-vista.svg");
+    expect(packageAssetFile("asset://assets/custom-sky.webp")).toBe("assets/custom-sky.webp");
+    expect(packageAssetFile("asset://../etc/passwd.svg")).toBeUndefined();
+    expect(packageAssetFile("asset://dist/client.mjs")).toBeUndefined();
+
+    expect(
+      illustrationSrc("illustrations/rain-vista.svg", true, false, {
+        id: "official.theme.rain-pond",
+        version: "1.4.0"
+      })
+    ).toBe("./api/registry/packages/official.theme.rain-pond/1.4.0/assets/illustrations/rain-vista.svg?variant=night#night");
+
+    expect(
+      illustrationSrc("assets/custom-sky.webp", false, true, {
+        id: "community.sky-theme",
+        version: "1.0.0"
+      })
+    ).toBe("./api/registry/packages/community.sky-theme/1.0.0/assets/assets/custom-sky.webp");
   });
 });

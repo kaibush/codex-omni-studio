@@ -33,6 +33,7 @@ import {
   Sun,
   Terminal,
   Trash2,
+  Upload,
   User,
   X
 } from "lucide-react";
@@ -46,7 +47,7 @@ import {
 } from "./AuthPanel";
 import { CodeEditor } from "./CodeEditor";
 import { LiveKernelSimulator } from "./LiveKernelSimulator";
-import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, Illustration, SpecimenShaderCanvas } from "./SpecimenStage";
+import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, Illustration, packageAssetFile, SpecimenShaderCanvas } from "./SpecimenStage";
 import { ThemeStudioPanel } from "./ThemeStudioPanel";
 
 type MainNavTab = "home" | "marketplace" | "themes" | "studio" | "spec";
@@ -238,8 +239,19 @@ function PackageArtPreview({
   highRes?: boolean;
   forceLive?: boolean | undefined;
 }) {
-  const art = illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia);
-  if (art) return <Illustration file={art} live={Boolean(highRes && forceLive)} dark={isDark} />;
+  const art =
+    packageAssetFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia) ??
+    illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia);
+  if (art) {
+    return (
+      <Illustration
+        file={art}
+        packageRef={{ id: pkg.id, version: pkg.version }}
+        live={Boolean(highRes && forceLive)}
+        dark={isDark}
+      />
+    );
+  }
   // Real 3D WebGL Shader Themes (grid cards use instant cached baked posters for 60fps scrolling)
   if ((pkg.kind === "theme" || pkg.category === "theme-shader") && pkg.manifest.contributes.shaders.length > 0) {
     return (
@@ -733,8 +745,10 @@ export function App() {
     }
   });
   const [toast, setToast] = useState<string | null>(null);
+  const [uploadingPkg, setUploadingPkg] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -969,7 +983,11 @@ export function App() {
   const orderedPackages = useMemo(() => catalog(packages, category, query, order), [packages, category, query, order]);
   const newcomers = useMemo(() => catalog(packages,'all','','published'), [packages]);
   const newestListingIds = useMemo(() => new Set(newcomers.slice(0, 3).map((pkg) => pkg.id)), [newcomers]);
-  const collection = newcomers.filter(pkg => illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia));
+  const collection = newcomers.filter(
+    (pkg) =>
+      packageAssetFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia) ??
+      illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia)
+  );
   const featuredPkg = collection[featuredIdx] ?? collection[0];
   const openMarket = () => { setQuery(''); setCategory('all'); setOrder('published'); setNav('marketplace'); };
   const openWorkshop = (pkg: MarketplacePackageDto) => {
@@ -1240,6 +1258,48 @@ export function App() {
       });
     } catch {
       showToast("请先修正 manifest.json JSON 语法");
+    }
+  };
+
+  const triggerUploadOmniPkg = () => {
+    if (!ensureCanDevelop("上传 .omni-pkg 发布")) return;
+    uploadInputRef.current?.click();
+  };
+
+  const handleUploadOmniPkg = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!ensureCanDevelop("上传 .omni-pkg 发布")) return;
+    setUploadingPkg(true);
+    try {
+      const buffer = await file.arrayBuffer();
+      const res = await fetch("./api/registry/publish", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/octet-stream" },
+        body: buffer
+      });
+      if (res.status === 401) {
+        await fetchAuthStatus();
+        promptLogin("登录已过期，请重新登录后上传。");
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        package?: { id: string; name: string; version: string };
+      };
+      if (res.ok && data.ok && data.package) {
+        await fetchMarketplace();
+        showToast(`已热发布 ${data.package.name} (v${data.package.version})，资源与下载包已实时生效`);
+      } else {
+        showToast(`上传发布失败: ${data.error ?? "包体校验未通过"}`);
+      }
+    } catch (err) {
+      showToast(`上传失败: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setUploadingPkg(false);
     }
   };
 
@@ -1546,28 +1606,47 @@ export function App() {
       </main>}
       {nav === "marketplace" ? (
         <main className="page-shell catalog-page">
+          <input
+            ref={uploadInputRef}
+            type="file"
+            accept=".omni-pkg,application/gzip,application/octet-stream"
+            onChange={(e) => void handleUploadOmniPkg(e)}
+            style={{ display: "none" }}
+          />
           <section className="market-hero">
             <div className="catalog-title"><h1>插件市场</h1>
-              <div className="search-shell">
-                <Search size={15} className="search-ico" aria-hidden="true" />
-                <input
-                  ref={searchInputRef}
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索主题、3D 着色器、侧栏或工具..."
-                  aria-label="检索插件与主题"
-                />
-                {query ? (
-                  <button
-                    type="button"
-                    className="search-clear"
-                    onClick={() => setQuery("")}
-                    aria-label="清空搜索"
-                  >
-                    <X size={13} />
-                  </button>
-                ) : null}
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: 1, justifyContent: "flex-end" }}>
+                <div className="search-shell">
+                  <Search size={15} className="search-ico" aria-hidden="true" />
+                  <input
+                    ref={searchInputRef}
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="搜索主题、3D 着色器、侧栏或工具..."
+                    aria-label="检索插件与主题"
+                  />
+                  {query ? (
+                    <button
+                      type="button"
+                      className="search-clear"
+                      onClick={() => setQuery("")}
+                      aria-label="清空搜索"
+                    >
+                      <X size={13} />
+                    </button>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  className="btn-hairline sm"
+                  disabled={uploadingPkg}
+                  onClick={triggerUploadOmniPkg}
+                  title="直接上传 .omni-pkg 热发布主题或插件，无需重启或重建镜像"
+                >
+                  <Upload size={14} aria-hidden="true" />
+                  <span>{uploadingPkg ? "上传中..." : "上传 .omni-pkg"}</span>
+                </button>
               </div>
 
             </div>
@@ -2414,6 +2493,7 @@ export function App() {
               compiledClientMjs={previewPkg.clientMjs}
               styleCss={previewPkg.styleCss}
               shaderGlsl={previewPkg.shaderGlsl}
+              packageRef={{ id: previewPkg.pkg.id, version: previewPkg.pkg.version }}
               initialDark={polarity === "dark"}
             />
           </div>

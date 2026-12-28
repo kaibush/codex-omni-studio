@@ -58,6 +58,18 @@ describe("codex-omni-studio standalone server, RBAC & security hardening", () =>
       expect(store.getMarketplacePackage("official.theme.crt-amber")).toBeNull();
       expect(store.listPackageVersions("custom.test")).toHaveLength(2);
       expect(store.listMarketplacePackages().at(-1)?.id).toBe(first.id);
+
+      // Hot-publishing a newer official theme version must never be downgraded by ensureSeeded() on restart
+      const hotSvg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="10"/></svg>';
+      store.publishArchive(
+        buildOmniPackage({
+          manifest: { ...rain.manifest, version: "9.9.0" },
+          files: { "illustrations/rain-vista.svg": { encoding: "utf8", content: hotSvg } }
+        }).archiveBuffer
+      );
+      await store.ensureSeeded();
+      expect(store.getMarketplacePackage(rain.manifest.id)?.version).toBe("9.9.0");
+      expect(store.readPackageAsset(rain.manifest.id, undefined, "illustrations/rain-vista.svg")?.buffer.toString("utf8")).toBe(hotSvg);
     } finally {
       store.close();
     }
@@ -194,6 +206,68 @@ describe("codex-omni-studio standalone server, RBAC & security hardening", () =>
     const unpacked = unpackOmniPackage(dlRes.rawPayload);
     expect(unpacked.manifest.name).toBe("禅意悬浮抽屉侧栏");
     expect(unpacked.files["dist/client.mjs"]?.content).toContain("replaceRegion");
+
+    // Hot-upload a binary .omni-pkg wallpaper theme and verify dynamic package asset serving
+    const customSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#234"/></svg>';
+    const rainSeed = OFFICIAL_THEME_CATALOG_PACKAGES.find((s) => s.manifest.id === "official.theme.rain-pond")!;
+    const hotPkg = buildOmniPackage({
+      manifest: {
+        ...rainSeed.manifest,
+        id: "community.hot-wallpaper-theme",
+        name: "热更新壁纸主题",
+        version: "1.0.0",
+        contributes: {
+          ...rainSeed.manifest.contributes,
+          themes: [
+            {
+              ...rainSeed.manifest.contributes.themes[0]!,
+              id: "community-hot-wallpaper",
+              name: "热更新壁纸主题",
+              layoutConfig: {
+                ...rainSeed.manifest.contributes.themes[0]!.layoutConfig,
+                canvasBgMedia: "asset://illustrations/hot-sky.svg"
+              }
+            }
+          ]
+        }
+      },
+      files: {
+        "src/client.tsx": { encoding: "utf8", content: rainSeed.clientTsx },
+        "illustrations/hot-sky.svg": { encoding: "utf8", content: customSvg }
+      }
+    });
+    const hotUpload = await app.inject({
+      method: "POST",
+      url: "/api/registry/publish",
+      headers: { ...adminAuth, "content-type": "application/octet-stream" },
+      payload: hotPkg.archiveBuffer
+    });
+    expect(hotUpload.statusCode).toBe(200);
+    const assetRes = await app.inject({
+      method: "GET",
+      url: "/api/registry/packages/community.hot-wallpaper-theme/1.0.0/assets/illustrations/hot-sky.svg",
+      headers: { origin: "https://codex.lvyrix.com" }
+    });
+    expect(assetRes.statusCode).toBe(200);
+    expect(assetRes.headers["content-type"]).toContain("image/svg+xml");
+    expect(assetRes.headers["content-security-policy"]).toContain("default-src 'none'");
+    expect(assetRes.headers["cache-control"]).toContain("immutable");
+    expect(assetRes.headers["access-control-allow-origin"]).toBe("*");
+    expect(assetRes.body).toBe(customSvg);
+
+    const notModified = await app.inject({
+      method: "GET",
+      url: "/api/registry/packages/community.hot-wallpaper-theme/assets/illustrations/hot-sky.svg",
+      headers: { "if-none-match": String(assetRes.headers.etag) }
+    });
+    expect(notModified.statusCode).toBe(304);
+
+    // Must never serve executable plugin source/code via the media asset endpoint
+    const blockedCode = await app.inject({
+      method: "GET",
+      url: "/api/registry/packages/community.hot-wallpaper-theme/1.0.0/assets/src/client.tsx"
+    });
+    expect(blockedCode.statusCode).toBe(404);
 
     // Create workspace from template and delete it
     const createWsRes = await app.inject({

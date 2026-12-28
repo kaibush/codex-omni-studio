@@ -9,7 +9,7 @@
  *   - `sha256`: deterministic content digest verified by Codex Omni Host on import
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { BAKED_SCENES, hashShader, illustrationFile, studioArtwork } from "@codex-omni/plugin-sdk/studio";
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -79,7 +79,9 @@ export function buildOmniPackage(input: {
     const name = illustrationFile(theme.layoutConfig?.canvasBgMedia);
     if (name && !files[name]) {
       const url = new URL(`../artwork/${studioArtwork(name)}`, import.meta.url);
-      files[name] = { encoding: "utf8", content: readFileSync(url, "utf8") };
+      if (existsSync(url)) {
+        files[name] = { encoding: "utf8", content: readFileSync(url, "utf8") };
+      }
     }
   }
   // Only embed matching renders, never reuse the previous poster after a GLSL edit.

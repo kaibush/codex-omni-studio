@@ -55,7 +55,7 @@ import {
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { loadCompiledClientPluginModule } from "./runtime-loader";
-import { defaultLiveAnimation, Illustration, isSoftwareWebGL, useReducedMotion, SpecimenShaderCanvas } from "./SpecimenStage";
+import { defaultLiveAnimation, Illustration, isSoftwareWebGL, packageAssetFile, type PackageAssetRef, useReducedMotion, SpecimenShaderCanvas } from "./SpecimenStage";
 
 class PreviewBoundary extends React.Component<{
   children: React.ReactNode;
@@ -72,6 +72,7 @@ interface SimulatorProps {
   compiledClientMjs: string;
   styleCss?: string | undefined;
   shaderGlsl?: string | undefined;
+  packageRef?: PackageAssetRef | undefined;
   initialDark?: boolean | undefined;
   onSelectRegionForXRay?: ((regionId: string) => void) | undefined;
 }
@@ -183,6 +184,7 @@ export function LiveKernelSimulator({
   compiledClientMjs,
   styleCss,
   shaderGlsl,
+  packageRef,
   initialDark = false,
   onSelectRegionForXRay
 }: SimulatorProps) {
@@ -514,9 +516,12 @@ export function LiveKernelSimulator({
   const effectiveTheme = pluginEnabled && !runtimeError ? (customTheme ?? declarativeTheme) : null;
   const themePreview = effectiveTheme?.preview ?? null;
   const themeSceneId = effectiveTheme?.scene ?? "";
+  const themeArt =
+    packageAssetFile(effectiveTheme?.layoutConfig?.canvasBgMedia) ??
+    illustrationFile(effectiveTheme?.layoutConfig?.canvasBgMedia);
   const art =
-    illustrationFile(effectiveTheme?.layoutConfig?.canvasBgMedia) ??
-    (manifest.id === "official.background-tuner" ? "rain-vista.svg" : null);
+    themeArt ??
+    (manifest.id === "official.background-tuner" ? "illustrations/rain-vista.svg" : null);
   const reduced = useReducedMotion();
   const Explore = effectiveTheme && kernel?.regions.resolveRegion(`theme.explore:${effectiveTheme.id}`).component;
   const effectiveShaderGlsl = runtimeError || art ? "" :
@@ -757,7 +762,7 @@ export function LiveKernelSimulator({
           } ${art ? "sim-illustrated" : ""} ${pureScene ? "sim-pure-3d" : ""}`}
           style={simStyleVars}
         >
-          {art && <Illustration file={art} live={liveAnim} dark={isDark} className="sim-shader-canvas" />}
+          {art && <Illustration file={art} packageRef={themeArt ? packageRef : undefined} live={liveAnim} dark={isDark} className="sim-shader-canvas" />}
           {Explore && <div className="sim-explore-action"><Explore embedded isDark={isDark} lowPower={isSoftwareWebGL()} reducedMotion={reduced} /></div>}
           {pluginEnabled && effectiveShaderGlsl ? (
             <SpecimenShaderCanvas
