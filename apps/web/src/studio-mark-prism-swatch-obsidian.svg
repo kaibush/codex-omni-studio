@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>Codex Omni Studio</title>
+  <defs>
+    <linearGradient id="omni-bg" x1="12" y1="2" x2="52" y2="62" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#27272D"/>
+      <stop offset=".52" stop-color="#18181C"/>
+      <stop offset="1" stop-color="#0D0D10"/>
+    </linearGradient>
+    <linearGradient id="omni-dusk" x1="22" y1="18" x2="55" y2="49" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFC297"/>
+      <stop offset="1" stop-color="#E76D52"/>
+    </linearGradient>
+    <linearGradient id="omni-sky" x1="18" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#76CDFF"/>
+      <stop offset="1" stop-color="#1B70CC"/>
+    </linearGradient>
+    <linearGradient id="omni-card" x1="13" y1="10" x2="34" y2="53" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E5E9F1"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="19.5" fill="url(#omni-bg)" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="1.5"/>
+  <!-- Balanced 3-leaf Theme Swatch Fan centered optically in 64x64 -->
+  <g transform="translate(1.2 1.1)">
+    <!-- Rear dusk coral swatch (mirrors 旷野回湾 sunset palette) -->
+    <g transform="rotate(52 21.5 43.5)">
+      <rect x="12.5" y="12.5" width="18" height="40" rx="6.5" fill="url(#omni-dusk)"/>
+    </g>
+    <!-- Middle electric sky swatch (mirrors Studio accent blue) -->
+    <g transform="rotate(24 21.5 43.5)">
+      <rect x="12.5" y="12.5" width="18" height="40" rx="6.5" fill="url(#omni-sky)" stroke="#151519" stroke-width="2.5"/>
+    </g>
+    <!-- Front alabaster swatch with tactile top notch and punched eyelet rivet -->
+    <g transform="rotate(-4 21.5 43.5)">
+      <rect x="12.5" y="12.5" width="18" height="40" rx="6.5" fill="url(#omni-card)" stroke="#151519" stroke-width="2.5"/>
+      <rect x="17" y="18.2" width="9" height="4" rx="2" fill="#18181B" fill-opacity=".16"/>
+      <circle cx="21.5" cy="43.5" r="3.4" fill="#18181B"/>
+    </g>
+  </g>
+</svg>

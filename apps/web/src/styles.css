@@ -206,8 +206,20 @@
   width: 28px;
   height: 28px;
   flex-shrink: 0;
-  background: var(--ink);
-  mask: url("./studio-mark.svg") center / contain no-repeat;
+  border-radius: 9px;
+  background: url("./studio-mark-prism-swatch-light.svg") center / contain no-repeat;
+  box-shadow: 0 1px 2px rgba(48, 63, 88, 0.12), 0 5px 14px rgba(107, 126, 164, 0.12);
+  transition: transform 180ms var(--ease-spring), filter 180ms var(--ease-ui);
+}
+
+[data-theme="dark"] .brand-mark {
+  background-image: url("./studio-mark-prism-swatch-obsidian.svg");
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 5px 14px rgba(0, 0, 0, 0.24);
+}
+
+.brand-block:hover .brand-mark {
+  transform: translateY(-1px) scale(1.03);
+  filter: saturate(1.08);
 }
 
 .brand-title {
