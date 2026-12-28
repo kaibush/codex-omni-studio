@@ -156,7 +156,6 @@ export default defineClientPlugin({
       dark: persisted?.dark ?? { ...fallbackValues },
       shared: persisted?.shared ?? { ...fallbackValues }
     };
-    let touched = !isDefaultTunerValues(fallbackValues) || Boolean(persisted);
     let open = false;
     let comparing = false;
     let removeCss: () => void | Promise<void> = () => {};
@@ -174,7 +173,7 @@ export default defineClientPlugin({
       const active = getActiveValues();
       const css = backgroundTunerCss(active, {
         bypass: comparing,
-        forceOpacity: touched && !isDefaultTunerValues(active)
+        forceOpacity: !isDefaultTunerValues(active)
       });
       removeCss = css ? theme.injectCss(css) : () => {};
     };
@@ -188,7 +187,6 @@ export default defineClientPlugin({
 
     const setValues = (next: BackgroundTunerValues, persist = true) => {
       const normalized = normalizeTunerValues(next as unknown as Record<string, unknown>);
-      touched = !isDefaultTunerValues(normalized);
       if (separatePolarity) {
         profiles = { ...profiles, [polarity]: normalized };
       } else {
@@ -206,20 +204,22 @@ export default defineClientPlugin({
       emit();
     };
 
-    const setSeparate = (next: boolean) => {
+    const setSeparate = (next: boolean, persist = true) => {
       separatePolarity = next;
-      writePersisted({
-        separatePolarity,
-        light: profiles.light,
-        dark: profiles.dark,
-        shared: profiles.shared
-      });
+      if (persist) {
+        writePersisted({
+          separatePolarity,
+          light: profiles.light,
+          dark: profiles.dark,
+          shared: profiles.shared
+        });
+      }
       applyCss();
       emit();
     };
 
-    const resetCurrent = () => {
-      setValues({ ...DEFAULT_TUNER_VALUES });
+    const resetCurrent = (persist = true) => {
+      setValues({ ...DEFAULT_TUNER_VALUES }, persist);
     };
 
     const setOpen = (next: boolean) => {
@@ -243,7 +243,6 @@ export default defineClientPlugin({
       }
       const next = normalizeTunerValues(settings);
       profiles = { light: { ...next }, dark: { ...next }, shared: { ...next } };
-      touched = !isDefaultTunerValues(next);
       applyCss();
       emit();
     });
@@ -409,7 +408,7 @@ export default defineClientPlugin({
                       key={preset.id}
                       type="button"
                       className={activePreset?.id === preset.id ? "active" : ""}
-                      onClick={() => setValues({ ...preset.values })}
+                      onClick={() => setValues({ ...preset.values }, !inSimulator)}
                     >
                       {preset.label}
                     </button>
@@ -422,7 +421,7 @@ export default defineClientPlugin({
                       <span
                         className="omni-bgt-row-head"
                         onDoubleClick={() =>
-                          setValues({ ...active, [s.key]: DEFAULT_TUNER_VALUES[s.key] })
+                          setValues({ ...active, [s.key]: DEFAULT_TUNER_VALUES[s.key] }, !inSimulator)
                         }
                         title="双击单项恢复默认值"
                       >
@@ -440,7 +439,7 @@ export default defineClientPlugin({
                         aria-label={s.label}
                         value={active[s.key]}
                         onChange={(e) =>
-                          setValues({ ...active, [s.key]: Number(e.target.value) })
+                          setValues({ ...active, [s.key]: Number(e.target.value) }, !inSimulator)
                         }
                       />
                     </label>
@@ -452,7 +451,7 @@ export default defineClientPlugin({
                     <input
                       type="checkbox"
                       checked={separatePolarity}
-                      onChange={(e) => setSeparate(e.target.checked)}
+                      onChange={(e) => setSeparate(e.target.checked, !inSimulator)}
                     />
                     <span>浅/深色分套记忆</span>
                   </label>
@@ -460,7 +459,7 @@ export default defineClientPlugin({
                     type="button"
                     className="omni-bgt-reset"
                     disabled={!customized}
-                    onClick={resetCurrent}
+                    onClick={() => resetCurrent(!inSimulator)}
                   >
                     恢复默认
                   </button>

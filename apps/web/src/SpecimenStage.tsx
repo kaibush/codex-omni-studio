@@ -507,6 +507,7 @@ export function SpecimenShaderCanvas({
 export interface PackageAssetRef {
   id: string;
   version: string;
+  sha256?: string | undefined;
 }
 
 const SAFE_MEDIA_ASSET_RE =
@@ -533,7 +534,12 @@ export function illustrationSrc(
   if (packageRef) {
     const clean = file.replace(/^\/+/, "");
     const base = `./api/registry/packages/${encodeURIComponent(packageRef.id)}/${encodeURIComponent(packageRef.version)}/assets/${clean}`;
-    return clean.toLowerCase().endsWith(".svg") ? `${base}?variant=${variant}#${variant}` : base;
+    const hashParam = packageRef.sha256 ? `h=${encodeURIComponent(packageRef.sha256.slice(0, 8))}` : "";
+    if (clean.toLowerCase().endsWith(".svg")) {
+      const qs = hashParam ? `variant=${variant}&${hashParam}` : `variant=${variant}`;
+      return `${base}?${qs}#${variant}`;
+    }
+    return hashParam ? `${base}?${hashParam}` : base;
   }
   return `./${studioArtwork(file)}?variant=${variant}#${variant}`;
 }
@@ -546,7 +552,7 @@ export function Illustration({ file, dark, live, packageRef, className = "" }: {
   const [fallbackStatic, setFallbackStatic] = useState(false);
   useEffect(() => {
     setFallbackStatic(false);
-  }, [file, packageRef?.id, packageRef?.version]);
+  }, [file, packageRef?.id, packageRef?.version, packageRef?.sha256]);
   const activeRef = fallbackStatic ? undefined : packageRef;
   const src = illustrationSrc(file, dark, live && visible && !reduced, activeRef);
   const [loaded, setLoaded] = useState("");

@@ -25,15 +25,17 @@ describe("illustration rendering", () => {
     expect(
       illustrationSrc("illustrations/rain-vista.svg", true, false, {
         id: "official.theme.rain-pond",
-        version: "1.4.0"
+        version: "1.4.0",
+        sha256: "abcdef1234567890"
       })
-    ).toBe("./api/registry/packages/official.theme.rain-pond/1.4.0/assets/illustrations/rain-vista.svg?variant=night#night");
+    ).toBe("./api/registry/packages/official.theme.rain-pond/1.4.0/assets/illustrations/rain-vista.svg?variant=night&h=abcdef12#night");
 
     expect(
       illustrationSrc("assets/custom-sky.webp", false, true, {
         id: "community.sky-theme",
-        version: "1.0.0"
+        version: "1.0.0",
+        sha256: "112233445566"
       })
-    ).toBe("./api/registry/packages/community.sky-theme/1.0.0/assets/assets/custom-sky.webp");
+    ).toBe("./api/registry/packages/community.sky-theme/1.0.0/assets/assets/custom-sky.webp?h=11223344");
   });
 });

@@ -246,7 +246,7 @@ function PackageArtPreview({
     return (
       <Illustration
         file={art}
-        packageRef={{ id: pkg.id, version: pkg.version }}
+        packageRef={{ id: pkg.id, version: pkg.version, sha256: pkg.sha256 }}
         live={Boolean(highRes && forceLive)}
         dark={isDark}
       />
@@ -2493,7 +2493,7 @@ export function App() {
               compiledClientMjs={previewPkg.clientMjs}
               styleCss={previewPkg.styleCss}
               shaderGlsl={previewPkg.shaderGlsl}
-              packageRef={{ id: previewPkg.pkg.id, version: previewPkg.pkg.version }}
+              packageRef={{ id: previewPkg.pkg.id, version: previewPkg.pkg.version, sha256: previewPkg.pkg.sha256 }}
               initialDark={polarity === "dark"}
             />
           </div>
