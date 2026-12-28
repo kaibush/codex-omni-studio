@@ -7,7 +7,7 @@ import {
 const editions = [
   {
     key: "rain", id: "rain-pond", name: "听雨小池", enName: "Rain Glass",
-    badge: "雨窗", description: "冷灰蓝的雨窗透出一点暖光。水珠沿玻璃两侧散开，中央留给文字。",
+    badge: "雨窗", description: "冷灰蓝的雨窗透出一点暖光。细小雨滴沿玻璃稀疏滑落，中央留给文字。",
   },
   {
     key: "wind", id: "wind-meadow", name: "风过草甸", enName: "Meadow Air",

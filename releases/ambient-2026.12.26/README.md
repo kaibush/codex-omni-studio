@@ -10,7 +10,7 @@
 - 潮汐邮局 1.2.0：[下载](./official.theme.tide-post-1.2.0.omni-pkg)
 - 山间小站 1.2.0：[下载](./official.theme.meadow-rail-1.2.0.omni-pkg)
 - 月面电台 1.2.0：[下载](./official.theme.lunar-radio-1.2.0.omni-pkg)
-- 听雨小池 1.2.0：[下载](./official.theme.rain-pond-1.2.0.omni-pkg)
+- 听雨小池 1.3.0：[下载](./official.theme.rain-pond-1.3.0.omni-pkg)
 - 风过草甸 1.2.0：[下载](./official.theme.wind-meadow-1.2.0.omni-pkg)
 - 旷野回湾 1.2.0：[下载](./official.theme.wild-bend-1.2.0.omni-pkg)
 

@@ -43,36 +43,42 @@ def noise(w, h):
 
 
 def rain():
-    img = wash(rgb('dee7ed','28394b'),
-               (rgb('789dae','294459'), .06, .24, .36, .63),
-               (rgb('f5d9ba','916b5e'), .78, .36, .29, .37),
-               (rgb('659497','183237'), .86, .95, .38, .33),
-               (rgb('e1eff6','244259'), .51, .5, .27, .5))
-    # Out-of-focus light behind a sheet of glass.
-    for _ in range(18):
-        x, y = rng.uniform(.62, 1.06), rng.uniform(.08, .73)
-        radius = rng.uniform(.012, .084)
-        glow = bell(np.hypot((X-x)*1.6, Y-y) / radius)
-        img = paint(img, rgb('fffbeb','edb682'), np.minimum(.24, glow*.45))
-    # Refracted sky, lower caustic and a narrow specular rim for each droplet.
-    for _ in range(394):
-        x, y = rng.uniform(size=2)
-        if rng.random() < .70 * np.exp(-((x-.5)/.175)**4):
-            continue
-        r = min(28, 2 + rng.exponential(7))
-        left, top = int(x*W), int(y*H)
-        dx, dy = int(r*2), int(r*2.6)
-        area = np.s_[max(0,top-dy):top+dy, max(0,left-dx):left+dx]
-        v = (Y[area]-y)*H/(r*rng.uniform(1,1.45))
-        u = (X[area]-x)*W/r + .09*v
-        dist = np.hypot(u*(1-.12*v), v)
-        a = bell((dist-1.04)/.13) * (.25+.25*v)
-        lens = paint(img[area], rgb('405f70','0b1724'), a)
-        lens = paint(lens, rgb('2b495d','040e15'), .38+.14*u+.17*v)
-        lens = paint(lens, rgb('ffffff','98cada'), .87*bell((v-.48)/.49)*bell((u-.2)/.64))
-        lens = paint(lens, rgb('ffffff','c1dbf1'), bell((v+.56)/.13)*bell((u+.36)/.27)*1.6 + .46*bell((dist-.93)/.06))
-        img[area] = paint(img[area], lens, np.minimum(1, (1.1-dist)*r*.7))
+    img = wash(rgb('f7fafc','151e29'),
+               (rgb('deebf2','121b26'), .05, .15, .34, .48),
+               (rgb('e4eff1','122027'), .90, .90, .35, .40),
+               (rgb('fcfdfe','1b2837'), .49, .45, .34, .45))
+    # Pure soft bokeh backdrop; all sparse raindrops live in SVG so static & live stay unified.
+    bokehs = [
+        (.77, .67, .13, .17, rgb('fbe2c6','b57d50'), .28 if dark else .56),
+        (.03, .30, .10, .14, rgb('fbe2c6','b57d50'), .20 if dark else .42),
+        (.88, .22, .13, .16, rgb('fff3e2','dda46e'), .22 if dark else .38),
+        (.20, .26, .17, .21, rgb('d8eaf4','2b4b64'), .24 if dark else .46),
+        (.24, .78, .15, .18, rgb('d8eaf4','2b4b64'), .18 if dark else .32),
+        (.54, .18, .14, .17, rgb('d8eaf4','2b4b64'), .12 if dark else .22),
+    ]
+    for bx, by, rx, ry, col, strength in bokehs:
+        img = paint(img, col, np.exp(-(((X - bx) / rx) ** 2 + ((Y - by) / ry) ** 2)) * strength)
     return img
+
+
+def rain_overlay():
+    drops = [
+        (115, 540, 72, 2.3, 2.9, 1.1, 5.2, 0.72), (260, 220, 62, 2.0, 2.6, 3.8, 5.8, 0.60),
+        (425, 810, 78, 2.4, 3.0, 2.4, 4.8, 0.76), (595, 370, 58, 1.9, 2.4, 0.6, 6.2, 0.54),
+        (770, 960, 68, 2.2, 2.8, 4.3, 5.4, 0.62), (935, 190, 54, 1.8, 2.3, 2.9, 6.4, 0.48),
+        (1110, 720, 74, 2.3, 2.9, 0.9, 5.0, 0.64), (1285, 310, 66, 2.1, 2.7, 3.4, 5.6, 0.68),
+        (1455, 860, 82, 2.5, 3.1, 1.8, 4.6, 0.78), (1615, 450, 64, 2.1, 2.6, 4.9, 5.9, 0.66),
+        (1755, 670, 76, 2.4, 3.0, 2.7, 5.1, 0.74), (1855, 280, 56, 1.9, 2.4, 0.3, 6.0, 0.56),
+    ]
+    def build(grad_id, bead_id):
+        return ''.join(
+            f'<g transform="translate({x} 0)" opacity="{op}">'
+            f'<g class="drop" style="transform:translateY({ry0}px);animation-delay:-{delay}s;animation-duration:{dur}s">'
+            f'<path d="M0 -{tlen} l1.05 {tlen} h-2.1 Z" fill="url(#{grad_id})"/>'
+            f'<ellipse cx="0" cy="0" rx="{rx}" ry="{ry}" fill="url(#{bead_id})"/></g></g>'
+            for x, ry0, tlen, rx, ry, delay, dur, op in drops
+        )
+    return f'<g class="fx-day" filter="url(#soft-drop)">{build("trail-day", "bead-day")}</g><g class="fx-night" filter="url(#soft-drop)">{build("trail-night", "bead-night")}</g>'
 
 
 def wind():
@@ -204,24 +210,52 @@ for name in sys.argv[1:] or scenes:
         # Keep details within the middle third between both desktop panels.
         # The host composites at 68% over the canvas in vivid mode.
         luminance = pixels.mean(axis=2, keepdims=True)
-        pixels += (pixels-luminance)*.23
-        if dark:
-            pixels *= 1.16
-        else:
-            pixels = 255 - (255-pixels)*1.22
+        if name != 'rain':
+            pixels += (pixels-luminance)*.23
+            if dark:
+                pixels *= 1.16
+            else:
+                pixels = 255 - (255-pixels)*1.22
         veil = light(.50,.43,.23,.41)
-        pixels = paint(pixels, rgb('ffffff','151821'), veil*.14)
-        pixels += rng.normal(0, .84, (H,W,1)).astype('f')
+        pixels = paint(pixels, rgb('ffffff','151821'), veil*(.09 if name == 'rain' and not dark else .14))
+        pixels += rng.normal(0, .55 if name == 'rain' else .84, (H,W,1)).astype('f')
         output = BytesIO()
         Image.fromarray(pixels.clip(0,255).astype('uint8')).save(output, 'WEBP', quality=89)
         frames.append(b64encode(output.getvalue()).decode())
     # Fragment selection works in SVG image mode without a script or network request.
-    # A few short trails on the outside of the glass, only in live mode.
-    overlay = glacier_rover() if name == 'glacier' else ''
     if name == 'rain':
-        for x, y, delay in [(352, 204, 3), (1380, 615, 8), (1207, 75, 0), (554, 728, 5)]:
-            overlay += f'<path class="drop" style="animation-delay:-{delay}s" d="M{x} {y}l-2 56" stroke="url(#trail)" stroke-width="3" stroke-linecap="round"/>'
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid slice">
+        svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid slice">
+<style>
+.night, .light, .fx-night {{display:none}}
+#night:target ~ .night, #night-live:target ~ .night {{display:block}}
+#night:target ~ .day, #night-live:target ~ .day {{display:none}}
+#night:target ~ .fx-day, #night-live:target ~ .fx-day {{display:none}}
+#night:target ~ .fx-night, #night-live:target ~ .fx-night {{display:block}}
+@media (prefers-reduced-motion:no-preference) {{
+  :target[id$="live"] ~ .light {{display:block; animation: drift 18s steps(90) infinite alternate}}
+  :target[id$="live"] ~ g .drop {{animation: rainFall 5.4s linear infinite}}
+  @keyframes rainFall {{0% {{transform:translateY(-110px)}} 100% {{transform:translateY(1320px)}}}}
+  @keyframes drift {{from {{opacity:.03;transform:translateX(-100px)}} to {{opacity:.09;transform:translateX(140px)}}}}
+}}
+</style>
+<defs>
+<filter id="soft-drop" x="-60%" y="-20%" width="220%" height="140%"><feGaussianBlur stdDeviation="0.45"/></filter>
+<linearGradient id="trail-day" x2="0" y2="1"><stop stop-color="#607f92" stop-opacity="0"/><stop offset=".55" stop-color="#607f92" stop-opacity=".30"/><stop offset="1" stop-color="#4d6d80" stop-opacity=".68"/></linearGradient>
+<linearGradient id="trail-night" x2="0" y2="1"><stop stop-color="#8cb6cc" stop-opacity="0"/><stop offset=".58" stop-color="#8cb6cc" stop-opacity=".28"/><stop offset="1" stop-color="#b8dced" stop-opacity=".66"/></linearGradient>
+<radialGradient id="bead-day" cx=".38" cy=".34" r=".65"><stop offset="0" stop-color="#ffffff" stop-opacity=".90"/><stop offset=".55" stop-color="#8aa8b9" stop-opacity=".68"/><stop offset="1" stop-color="#4d6e82" stop-opacity=".84"/></radialGradient>
+<radialGradient id="bead-night" cx=".38" cy=".34" r=".65"><stop offset="0" stop-color="#edf8ff" stop-opacity=".92"/><stop offset=".60" stop-color="#7faac2" stop-opacity=".60"/><stop offset="1" stop-color="#a2cce0" stop-opacity=".76"/></radialGradient>
+<radialGradient id="glint"><stop stop-color="#fff8ec"/><stop offset="1" stop-color="#fff8ec" stop-opacity="0"/></radialGradient>
+</defs>
+<g id="night"/><g id="night-live"/><g id="live"/>
+<image class="day" width="{W}" height="{H}" href="data:image/webp;base64,{frames[0]}"/>
+<image class="night" width="{W}" height="{H}" href="data:image/webp;base64,{frames[1]}"/>
+<ellipse class="light" fill="url(#glint)" cx="1480" cy="480" rx="480" ry="320"/>
+{rain_overlay()}
+</svg>
+'''
+    else:
+        overlay = glacier_rover() if name == 'glacier' else ''
+        svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid slice">
 <style>
 .night, .light, .drop {{display:none}}
 #night:target ~ .night, #night-live:target ~ .night {{display:block}}
