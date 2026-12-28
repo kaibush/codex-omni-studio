@@ -203,25 +203,11 @@
 }
 
 .brand-mark {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 3px;
   width: 28px;
   height: 28px;
-  padding: 6px;
-  border-radius: 8px;
-  background: var(--ink);
   flex-shrink: 0;
-}
-
-.bm-cell {
-  border-radius: 2px;
-  background: var(--bg);
-}
-
-.bm-dot {
-  border-radius: 9999px;
-  background: var(--signal);
+  background: var(--ink);
+  mask: url("./studio-mark.svg") center / contain no-repeat;
 }
 
 .brand-title {

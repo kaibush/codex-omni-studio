@@ -1414,12 +1414,7 @@ export function App() {
       <header className="studio-topbar">
         <div className="topbar-inner">
           <button type="button" className="brand-block" onClick={() => setNav("home")}>
-            <span className="brand-mark" aria-hidden="true">
-              <span className="bm-cell" />
-              <span className="bm-cell" />
-              <span className="bm-cell" />
-              <span className="bm-dot" />
-            </span>
+            <span className="brand-mark" aria-hidden="true" />
             <span className="brand-title">Codex Omni Studio</span>
           </button>
 
