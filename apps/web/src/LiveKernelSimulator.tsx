@@ -265,7 +265,7 @@ export function LiveKernelSimulator({
   // Navigation updates service subscribers without remounting stateful plugin components.
   useEffect(() => {
     let cancelled = false;
-    const nextKernel = new OmniKernel({ enforcePermissions: true });
+    const nextKernel = new OmniKernel({ enforcePermissions: true, target: "client" });
     setKernel(null);
     setShaderError(null);
     if (pluginEnabled) setRuntimeError(null);
@@ -310,9 +310,15 @@ export function LiveKernelSimulator({
           setActiveSessionId(created.id);
           return created;
         },
-        rename: async () => {},
-        setArchived: async () => {},
-        removeMany: async () => {},
+        rename: async (sessionId: string, title: string) => setSessions(current => current.map(item => item.id === sessionId ? { ...item, title } : item)),
+        setArchived: async (sessionId: string, archived: boolean) => setSessions(current => current.map(item => item.id === sessionId ? { ...item, archived } : item)),
+        removeMany: async (sessionIds: string[]) => {
+          setSessions(current => current.filter(item => !sessionIds.includes(item.id)));
+          if (sessionIds.includes(model.current.activeSessionId)) {
+            const next = model.current.sessions.find(item => !sessionIds.includes(item.id));
+            if (next) { setActiveProjectId(next.projectId); setActiveSessionId(next.id); }
+          }
+        },
         rewindToTurn: async () => {},
         subscribe
       });
@@ -321,7 +327,12 @@ export function LiveKernelSimulator({
         get currentPath() { return `/projects/${model.current.activeProjectId}/sessions/${model.current.activeSessionId}`; },
         get activeProjectId() { return model.current.activeProjectId; },
         get activeSessionId() { return model.current.activeSessionId; },
-        navigate: () => {},
+        navigate: (to: string) => {
+          if (!to.startsWith("/projects/")) return;
+          const [, , projectId, , sessionId] = to.split("/");
+          if (projectId) setActiveProjectId(projectId);
+          if (sessionId) setActiveSessionId(sessionId);
+        },
         openHome: () => {},
         openProject: (pid: string) => {
           setActiveProjectId(pid);
@@ -463,7 +474,7 @@ export function LiveKernelSimulator({
         });
       }
       await nextKernel.start();
-      for (const region of ["shell.sidebar", "shell.composer", "shell.statusbar"]) {
+      for (const region of ["shell.sidebar", "shell.header", "shell.timeline", "shell.message", "shell.code", "shell.execution", "shell.mobile", "shell.composer", "shell.statusbar"]) {
         if (cancelled) return;
         await nextKernel.triggerActivationEvent(`onRegion:${region}`);
       }
@@ -471,7 +482,7 @@ export function LiveKernelSimulator({
         const plugin = nextKernel.listPlugins().find(p => p.id === manifest.id);
         if (plugin?.lastError) setRuntimeError(plugin.lastError);
         else if (plugin?.state === "registered") {
-          const missing = manifest.inject.filter(id => !nextKernel.getOptionalService(id));
+          const missing = nextKernel.diagnostics().find(item => item.id === manifest.id)?.missing ?? [];
           if (missing.length) setRuntimeError(`缺少服务：${missing.join("、")}`);
         }
         setKernel(nextKernel);

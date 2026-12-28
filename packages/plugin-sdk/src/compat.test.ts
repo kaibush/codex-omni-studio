@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 // vendored runtime and the schema field order used in .omni-pkg digests.
 const host = new URL("../../../../codex-omni/packages/plugin-sdk/src/", import.meta.url);
 describe.skipIf(!existsSync(host))("host SDK compatibility", () => {
-  it.each(["index", "manifest", "services", "hooks", "scope", "kernel", "regions"])("%s matches host", file => {
+  it.each(["index", "manifest", "services", "hooks", "scope", "kernel", "regions", "policy", "cron"])("%s matches host", file => {
     expect(readFileSync(new URL(`./${file}.ts`, import.meta.url), "utf8"))
       .toBe(readFileSync(new URL(`${file}.ts`, host), "utf8"));
   });
