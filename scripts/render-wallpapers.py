@@ -43,18 +43,18 @@ def noise(w, h):
 
 
 def rain():
-    img = wash(rgb('f7fafc','151e29'),
-               (rgb('deebf2','121b26'), .05, .15, .34, .48),
-               (rgb('e4eff1','122027'), .90, .90, .35, .40),
-               (rgb('fcfdfe','1b2837'), .49, .45, .34, .45))
+    img = wash(rgb('d7e5ed','151e29'),
+               (rgb('9cb9ca','121b26'), .06, .18, .38, .54),
+               (rgb('99bcc3','122027'), .88, .90, .38, .44),
+               (rgb('e9f2f6','1b2837'), .48, .46, .32, .44))
     # Pure soft bokeh backdrop; all sparse raindrops live in SVG so static & live stay unified.
     bokehs = [
-        (.77, .67, .13, .17, rgb('fbe2c6','b57d50'), .28 if dark else .56),
-        (.03, .30, .10, .14, rgb('fbe2c6','b57d50'), .20 if dark else .42),
-        (.88, .22, .13, .16, rgb('fff3e2','dda46e'), .22 if dark else .38),
-        (.20, .26, .17, .21, rgb('d8eaf4','2b4b64'), .24 if dark else .46),
-        (.24, .78, .15, .18, rgb('d8eaf4','2b4b64'), .18 if dark else .32),
-        (.54, .18, .14, .17, rgb('d8eaf4','2b4b64'), .12 if dark else .22),
+        (.77, .60, .17, .22, rgb('f4d3b0','b57d50'), .28 if dark else .68),
+        (.86, .28, .15, .19, rgb('fcebd6','dda46e'), .22 if dark else .48),
+        (.06, .34, .14, .18, rgb('f4d3b0','b57d50'), .16 if dark else .22),
+        (.19, .26, .20, .25, rgb('b7d3e3','2b4b64'), .24 if dark else .56),
+        (.24, .78, .18, .22, rgb('b7d3e3','2b4b64'), .18 if dark else .44),
+        (.54, .22, .16, .20, rgb('b7d3e3','2b4b64'), .12 if dark else .28),
     ]
     for bx, by, rx, ry, col, strength in bokehs:
         img = paint(img, col, np.exp(-(((X - bx) / rx) ** 2 + ((Y - by) / ry) ** 2)) * strength)
@@ -63,12 +63,12 @@ def rain():
 
 def rain_overlay():
     drops = [
-        (115, 540, 72, 2.3, 2.9, 1.1, 5.2, 0.72), (260, 220, 62, 2.0, 2.6, 3.8, 5.8, 0.60),
-        (425, 810, 78, 2.4, 3.0, 2.4, 4.8, 0.76), (595, 370, 58, 1.9, 2.4, 0.6, 6.2, 0.54),
-        (770, 960, 68, 2.2, 2.8, 4.3, 5.4, 0.62), (935, 190, 54, 1.8, 2.3, 2.9, 6.4, 0.48),
-        (1110, 720, 74, 2.3, 2.9, 0.9, 5.0, 0.64), (1285, 310, 66, 2.1, 2.7, 3.4, 5.6, 0.68),
-        (1455, 860, 82, 2.5, 3.1, 1.8, 4.6, 0.78), (1615, 450, 64, 2.1, 2.6, 4.9, 5.9, 0.66),
-        (1755, 670, 76, 2.4, 3.0, 2.7, 5.1, 0.74), (1855, 280, 56, 1.9, 2.4, 0.3, 6.0, 0.56),
+        (115, 540, 72, 2.3, 2.9, 1.1, 5.2, 0.76), (260, 380, 62, 2.0, 2.6, 3.8, 5.8, 0.64),
+        (425, 760, 78, 2.4, 3.0, 2.4, 4.8, 0.80), (595, 440, 58, 1.9, 2.4, 0.6, 6.2, 0.56),
+        (770, 840, 68, 2.2, 2.8, 4.3, 5.4, 0.66), (935, 330, 54, 1.8, 2.3, 2.9, 6.4, 0.52),
+        (1110, 680, 74, 2.3, 2.9, 0.9, 5.0, 0.68), (1285, 420, 66, 2.1, 2.7, 3.4, 5.6, 0.72),
+        (1455, 790, 82, 2.5, 3.1, 1.8, 4.6, 0.82), (1615, 510, 64, 2.1, 2.6, 4.9, 5.9, 0.70),
+        (1755, 650, 76, 2.4, 3.0, 2.7, 5.1, 0.78), (1855, 390, 56, 1.9, 2.4, 0.3, 6.0, 0.60),
     ]
     def build(grad_id, bead_id):
         return ''.join(
@@ -240,9 +240,9 @@ for name in sys.argv[1:] or scenes:
 </style>
 <defs>
 <filter id="soft-drop" x="-60%" y="-20%" width="220%" height="140%"><feGaussianBlur stdDeviation="0.45"/></filter>
-<linearGradient id="trail-day" x2="0" y2="1"><stop stop-color="#607f92" stop-opacity="0"/><stop offset=".55" stop-color="#607f92" stop-opacity=".30"/><stop offset="1" stop-color="#4d6d80" stop-opacity=".68"/></linearGradient>
+<linearGradient id="trail-day" x2="0" y2="1"><stop stop-color="#4e6f84" stop-opacity="0"/><stop offset=".55" stop-color="#4e6f84" stop-opacity=".34"/><stop offset="1" stop-color="#3c5d72" stop-opacity=".72"/></linearGradient>
 <linearGradient id="trail-night" x2="0" y2="1"><stop stop-color="#8cb6cc" stop-opacity="0"/><stop offset=".58" stop-color="#8cb6cc" stop-opacity=".28"/><stop offset="1" stop-color="#b8dced" stop-opacity=".66"/></linearGradient>
-<radialGradient id="bead-day" cx=".38" cy=".34" r=".65"><stop offset="0" stop-color="#ffffff" stop-opacity=".90"/><stop offset=".55" stop-color="#8aa8b9" stop-opacity=".68"/><stop offset="1" stop-color="#4d6e82" stop-opacity=".84"/></radialGradient>
+<radialGradient id="bead-day" cx=".36" cy=".32" r=".66"><stop offset="0" stop-color="#ffffff" stop-opacity=".96"/><stop offset=".54" stop-color="#7c9db0" stop-opacity=".72"/><stop offset="1" stop-color="#3b5c71" stop-opacity=".86"/></radialGradient>
 <radialGradient id="bead-night" cx=".38" cy=".34" r=".65"><stop offset="0" stop-color="#edf8ff" stop-opacity=".92"/><stop offset=".60" stop-color="#7faac2" stop-opacity=".60"/><stop offset="1" stop-color="#a2cce0" stop-opacity=".76"/></radialGradient>
 <radialGradient id="glint"><stop stop-color="#fff8ec"/><stop offset="1" stop-color="#fff8ec" stop-opacity="0"/></radialGradient>
 </defs>
