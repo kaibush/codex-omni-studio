@@ -27,16 +27,19 @@ pnpm start
 
 默认监听 `http://127.0.0.1:8799`。
 
-### Docker 独立部署
+### Docker Compose 独立部署（推荐）
+
+将敏感环境变量持久化到宿主机 `/var/lib/codex-omni-studio/omni-studio.env`（`chmod 600`，不进 Git）：
+
+```env
+OMNI_STUDIO_CORS_ORIGINS=https://cloud.lvyrix.com
+OMNI_STUDIO_PUBLISH_TOKEN=replace-with-strong-token
+```
+
+然后使用根目录的 `docker-compose.yml` 一键启动或无损更新镜像（会自动挂载数据卷与环境文件，永不丢失配置）：
 
 ```bash
-docker build -t codex-omni-studio:local .
-docker run -d --name omni-studio --restart unless-stopped \
-  -p 127.0.0.1:8799:8799 \
-  -v /var/lib/codex-omni-studio:/app/data \
-  -e OMNI_STUDIO_CORS_ORIGINS="https://your-studio.example.com" \
-  -e OMNI_STUDIO_PUBLISH_TOKEN="replace-with-strong-token" \
-  codex-omni-studio:local
+docker compose up -d --build
 ```
 
 常用环境变量（前缀统一为 `OMNI_STUDIO_*`）：

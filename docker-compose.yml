@@ -1,0 +1,17 @@
+services:
+  omni-studio:
+    build: .
+    image: codex-omni-studio:local
+    container_name: omni-studio
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8799:8799"
+    volumes:
+      - ${OMNI_STUDIO_HOST_DATA_DIR:-/var/lib/codex-omni-studio}:/app/data
+    env_file:
+      - path: ${OMNI_STUDIO_ENV_FILE:-/var/lib/codex-omni-studio/omni-studio.env}
+        required: false
+    environment:
+      OMNI_STUDIO_HOST: "0.0.0.0"
+      OMNI_STUDIO_PORT: "8799"
+      OMNI_STUDIO_DATA_DIR: "/app/data"
