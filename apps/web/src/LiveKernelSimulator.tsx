@@ -445,6 +445,16 @@ export function LiveKernelSimulator({
       });
 
       nextKernel.registerPlugin({
+        manifest: mkBuiltin("@omni-builtin/overlays", "默认浮层容器"),
+        loader: () =>
+          defineOmniPlugin({
+            activate(ctx) {
+              ctx.ui.mountBuiltinRegion("shell.overlays", () => null);
+            }
+          })
+      });
+
+      nextKernel.registerPlugin({
         manifest: mkBuiltin("@omni-builtin/statusbar", "默认底部状态栏"),
         loader: () =>
           defineOmniPlugin({
@@ -479,7 +489,7 @@ export function LiveKernelSimulator({
         });
       }
       await nextKernel.start();
-      for (const region of ["shell.sidebar", "shell.header", "shell.timeline", "shell.message", "shell.code", "shell.execution", "shell.mobile", "shell.composer", "shell.statusbar"]) {
+      for (const region of ["shell.sidebar", "shell.header", "shell.timeline", "shell.message", "shell.code", "shell.execution", "shell.mobile", "shell.composer", "shell.statusbar", "shell.overlays"]) {
         if (cancelled) return;
         await nextKernel.triggerActivationEvent(`onRegion:${region}`);
       }
@@ -535,6 +545,7 @@ export function LiveKernelSimulator({
 
   const sidebarDesc = kernel?.regions.resolveRegion("shell.sidebar");
   const composerDesc = kernel?.regions.resolveRegion("shell.composer");
+  const overlaysDesc = kernel?.regions.resolveRegion("shell.overlays");
   const leftStatus = kernel?.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:left") ?? [];
   const rightStatus = kernel?.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:right") ?? [];
   const tools = kernel?.regions.getSlotItems<OmniMenuContributionSpec>("menu:header/more") ?? [];
@@ -542,6 +553,7 @@ export function LiveKernelSimulator({
 
   const SidebarComp = sidebarDesc?.component ?? null;
   const ComposerComp = composerDesc?.component ?? null;
+  const OverlaysComp = overlaysDesc?.component ?? null;
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
 
   const accentColor = effectiveTheme?.tokens?.[isDark ? "dark" : "light"]?.["--live-accent"] ?? themePreview?.accent ?? (isDark ? "#4aa3f5" : "#1f76cc");
@@ -1264,6 +1276,7 @@ export function LiveKernelSimulator({
               </button>
             </div>
           ) : null}
+          {OverlaysComp ? <OverlaysComp isDark={isDark} /> : null}
         </div>
       </PreviewViewport>
       </PreviewBoundary>
