@@ -17,6 +17,7 @@ import {
   OmniServices,
   validateOmniPluginManifest,
   type OmniPluginManifest,
+  type OmniMenuContributionSpec,
   type OmniProjectSummary,
   type OmniSessionSummary,
   type OmniStatusbarItemSpec,
@@ -42,6 +43,7 @@ import {
   MessageSquare,
   Monitor,
   Moon,
+  MoreHorizontal,
   PanelRight,
   Pause,
   Play,
@@ -534,6 +536,7 @@ export function LiveKernelSimulator({
   const composerDesc = kernel?.regions.resolveRegion("shell.composer");
   const leftStatus = kernel?.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:left") ?? [];
   const rightStatus = kernel?.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:right") ?? [];
+  const tools = kernel?.regions.getSlotItems<OmniMenuContributionSpec>("menu:header/more") ?? [];
   const customViews = kernel?.regions.getSlotItems<OmniWorkbenchViewSpec>("views:workbench.right") ?? [];
 
   const SidebarComp = sidebarDesc?.component ?? null;
@@ -1025,6 +1028,31 @@ export function LiveKernelSimulator({
                         ) : null}
                         <span className="sim-meta-ver">对话</span>
                       </div>
+                      {tools.length > 0 && (
+                        <details
+                          className="sim-plugin-tools"
+                          onBlur={event => {
+                            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+                          }}
+                          onKeyDown={event => {
+                            if (event.key === "Escape") event.currentTarget.open = false;
+                          }}
+                        >
+                          <summary aria-label="更多操作"><MoreHorizontal size={16} /></summary>
+                          <div>
+                            <strong>插件工具</strong>
+                            {tools.map(({ pluginId, id, item }) => (
+                              <button type="button" key={pluginId + ":" + id} onClick={event => {
+                                const menu = event.currentTarget.closest("details");
+                                if (menu) menu.open = false;
+                                void kernel?.executeCommand(item.command, {
+                                  projectId: activeProjectId, sessionId: activeSessionId
+                                }).catch(error => setRuntimeError(String(error)));
+                              }}>{item.label}</button>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                     </header>
 
                     {recentPreview && recentOpen && <RecentSessionsPreview

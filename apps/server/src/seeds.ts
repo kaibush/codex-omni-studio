@@ -891,13 +891,13 @@ OFFICIAL_SEED_PLUGINS.push({
     id: "official.background-tuner",
     name: "背景调光台",
     enName: "Background Tuner",
-    version: "1.0.1",
+    version: "1.1.0",
     kind: "ui-region",
     author: "Omni Core Team",
     description:
-      "悬浮实时调节壁纸与动态场景背景的透明度、明亮度、对比度、饱和度与柔焦模糊。支持拖拽定位、按住对比原图、一键快捷预设与浅/深色分套记忆，不修改微内核，停用即无损还原。",
+      "在工作台「更多 → 插件工具」或状态栏打开，手机和电脑均可拖动、折叠，实时调节壁纸与动态场景背景的透明度、明亮度、对比度、饱和度与柔焦模糊。支持按住对比原图、一键快捷预设与浅/深色分套记忆，不修改微内核，停用即无损还原。",
     inject: ["omni.theme"],
-    permissions: ["ui:theme", "ui:statusbar"],
+    permissions: ["ui:theme", "ui:statusbar", "ui:workbench"],
     entrypoints: { client: "dist/client.mjs" },
     contributes: {
       statusbar: [{ id: "bg-tuner-trigger", alignment: "right", label: "背景调光" }],

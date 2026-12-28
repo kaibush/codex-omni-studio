@@ -140,6 +140,16 @@ const SLIDERS: readonly SliderSpec[] = [
   { key: "blur", label: "柔焦模糊", min: 0, max: 24, unit: "px" }
 ];
 
+function clampPosition(panel: HTMLElement, x: number, y: number) {
+  const frame = panel.offsetParent ?? document.documentElement;
+  const style = getComputedStyle(panel);
+  const edge = (side: string) => 8 + (parseFloat(style.getPropertyValue("--bgt-" + side)) || 0);
+  return {
+    x: Math.max(edge("left"), Math.min(Math.round(x), frame.clientWidth - panel.offsetWidth - edge("right"))),
+    y: Math.max(edge("top"), Math.min(Math.round(y), frame.clientHeight - panel.offsetHeight - edge("bottom")))
+  };
+}
+
 export default defineClientPlugin({
   activate(ctx) {
     const theme = ctx.get(OmniServices.Theme);
@@ -225,6 +235,10 @@ export default defineClientPlugin({
     const setOpen = (next: boolean) => {
       if (open === next) return;
       open = next;
+      if (!open && comparing) {
+        comparing = false;
+        applyCss();
+      }
       emit();
     };
 
@@ -258,6 +272,13 @@ export default defineClientPlugin({
       }
     });
 
+    ctx.ui.registerMenu({
+      id: "bg-tuner-menu",
+      menuId: "header/more",
+      label: "背景调光台",
+      command: "bg-tuner.toggle"
+    });
+
     ctx.onDispose(() => {
       void removeCss();
     });
@@ -268,14 +289,15 @@ export default defineClientPlugin({
       const panelRef = React.useRef<HTMLDivElement | null>(null);
       const [hostContainer, setHostContainer] = React.useState<HTMLElement | null>(null);
       const [inSimulator, setInSimulator] = React.useState(false);
+      const [compact, setCompact] = React.useState(false);
       const [pos, setPos] = React.useState<{ x: number; y: number } | null>(null);
       const dragRef = React.useRef<{
         startX: number;
         startY: number;
         originX: number;
         originY: number;
-        maxX: number;
-        maxY: number;
+        pointerId: number;
+        scale: number;
       } | null>(null);
 
       React.useEffect(() => {
@@ -309,37 +331,54 @@ export default defineClientPlugin({
       const active = getActiveValues();
       const customized = !isDefaultTunerValues(active);
 
+      React.useLayoutEffect(() => {
+        const panel = panelRef.current;
+        if (!open || !panel || !hostContainer) return;
+        const fit = () => {
+          dragRef.current = null;
+          setPos(current => current && clampPosition(panel, current.x, current.y));
+        };
+        const observer = new ResizeObserver(fit);
+        observer.observe(panel);
+        if (inSimulator) observer.observe(hostContainer);
+        window.addEventListener("resize", fit);
+        const release = () => setComparing(false);
+        window.addEventListener("blur", release);
+        return () => {
+          observer.disconnect();
+          window.removeEventListener("resize", fit);
+          window.removeEventListener("blur", release);
+        };
+      }, [open, hostContainer, inSimulator]);
+
       const handleDragStart = (event: React.PointerEvent<HTMLDivElement>) => {
-        if ((event.target as HTMLElement).closest("button")) return;
-        const panelEl = panelRef.current;
-        if (!panelEl || !hostContainer) return;
-        const panelRect = panelEl.getBoundingClientRect();
-        const hostRect = inSimulator
-          ? hostContainer.getBoundingClientRect()
-          : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-        const originX = panelRect.left - hostRect.left;
-        const originY = panelRect.top - hostRect.top;
+        if (!event.isPrimary || event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
+        const panel = panelRef.current;
+        if (!panel) return;
         dragRef.current = {
+          pointerId: event.pointerId,
           startX: event.clientX,
           startY: event.clientY,
-          originX,
-          originY,
-          maxX: Math.max(8, hostRect.width - panelRect.width - 8),
-          maxY: Math.max(8, hostRect.height - panelRect.height - 8)
+          originX: panel.offsetLeft,
+          originY: panel.offsetTop,
+          // Studio scales its virtual desktop to fit the preview pane.
+          scale: inSimulator ? panel.getBoundingClientRect().width / panel.offsetWidth : 1
         };
         event.currentTarget.setPointerCapture(event.pointerId);
       };
 
       const handleDragMove = (event: React.PointerEvent<HTMLDivElement>) => {
         const drag = dragRef.current;
-        if (!drag) return;
-        const nextX = Math.max(8, Math.min(drag.maxX, drag.originX + (event.clientX - drag.startX)));
-        const nextY = Math.max(8, Math.min(drag.maxY, drag.originY + (event.clientY - drag.startY)));
-        setPos({ x: Math.round(nextX), y: Math.round(nextY) });
+        const panel = panelRef.current;
+        if (!drag || drag.pointerId !== event.pointerId || !panel) return;
+        setPos(clampPosition(panel,
+          drag.originX + (event.clientX - drag.startX) / drag.scale,
+          drag.originY + (event.clientY - drag.startY) / drag.scale
+        ));
       };
 
-      const handleDragEnd = () => {
-        dragRef.current = null;
+      const handleDragEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+        if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
       };
 
       const activePreset = TUNER_PRESETS.find(
@@ -357,6 +396,14 @@ export default defineClientPlugin({
               <div
                 ref={panelRef}
                 role="dialog"
+                data-compact={compact}
+                onKeyDown={event => {
+                  if (event.key === "Escape") {
+                    event.stopPropagation();
+                    setOpen(false);
+                    btnRef.current?.focus();
+                  }
+                }}
                 aria-label="背景调光悬浮面板"
                 className={`omni-bgt-panel ${dark ? "is-dark" : "is-light"} ${inSimulator ? "is-sim" : "is-host"}`}
                 style={
@@ -372,6 +419,7 @@ export default defineClientPlugin({
                   onPointerMove={handleDragMove}
                   onPointerUp={handleDragEnd}
                   onPointerCancel={handleDragEnd}
+                  onLostPointerCapture={handleDragEnd}
                   title="按住标题栏可拖动悬浮窗位置"
                 >
                   <div className="omni-bgt-title">
@@ -383,13 +431,31 @@ export default defineClientPlugin({
                     <button
                       type="button"
                       className={`omni-bgt-icon-btn ${comparing ? "active" : ""}`}
-                      onPointerDown={() => setComparing(true)}
+                      onPointerDown={event => {
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        setComparing(true);
+                      }}
+                      onKeyDown={event => {
+                        if (event.key === " " || event.key === "Enter") setComparing(true);
+                      }}
+                      onKeyUp={() => setComparing(false)}
+                      onBlur={() => setComparing(false)}
+                      onLostPointerCapture={() => setComparing(false)}
+                      onContextMenu={event => event.preventDefault()}
                       onPointerUp={() => setComparing(false)}
-                      onPointerLeave={() => setComparing(false)}
                       onPointerCancel={() => setComparing(false)}
                       title="按住临时恢复原生背景对比效果"
                     >
                       {comparing ? "原图中" : "按住对比"}
+                    </button>
+                    <button
+                      type="button"
+                      className="omni-bgt-close"
+                      aria-label={compact ? "展开全部调光选项" : "仅显示透明度"}
+                      aria-expanded={!compact}
+                      onClick={() => setCompact(value => !value)}
+                    >
+                      {compact ? "+" : "−"}
                     </button>
                     <button
                       type="button"
@@ -402,67 +468,69 @@ export default defineClientPlugin({
                   </div>
                 </div>
 
-                <div className="omni-bgt-presets" role="group" aria-label="快捷场景预设">
-                  {TUNER_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      className={activePreset?.id === preset.id ? "active" : ""}
-                      onClick={() => setValues({ ...preset.values }, !inSimulator)}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="omni-bgt-sliders">
-                  {SLIDERS.map((s) => (
-                    <label key={s.key} className="omni-bgt-row">
-                      <span
-                        className="omni-bgt-row-head"
-                        onDoubleClick={() =>
-                          setValues({ ...active, [s.key]: DEFAULT_TUNER_VALUES[s.key] }, !inSimulator)
-                        }
-                        title="双击单项恢复默认值"
+                <div className="omni-bgt-body" key={String(compact)}>
+                  <div className="omni-bgt-presets" role="group" aria-label="快捷场景预设">
+                    {TUNER_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className={activePreset?.id === preset.id ? "active" : ""}
+                        onClick={() => setValues({ ...preset.values }, !inSimulator)}
                       >
-                        <span>{s.label}</span>
-                        <span className="omni-bgt-val">
-                          {active[s.key]}
-                          {s.unit}
-                        </span>
-                      </span>
-                      <input
-                        type="range"
-                        min={s.min}
-                        max={s.max}
-                        step={1}
-                        aria-label={s.label}
-                        value={active[s.key]}
-                        onChange={(e) =>
-                          setValues({ ...active, [s.key]: Number(e.target.value) }, !inSimulator)
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
 
-                <div className="omni-bgt-foot">
-                  <label className="omni-bgt-check">
-                    <input
-                      type="checkbox"
-                      checked={separatePolarity}
-                      onChange={(e) => setSeparate(e.target.checked, !inSimulator)}
-                    />
-                    <span>浅/深色分套记忆</span>
-                  </label>
-                  <button
-                    type="button"
-                    className="omni-bgt-reset"
-                    disabled={!customized}
-                    onClick={() => resetCurrent(!inSimulator)}
-                  >
-                    恢复默认
-                  </button>
+                  <div className="omni-bgt-sliders">
+                    {SLIDERS.map((s) => (
+                      <label key={s.key} className="omni-bgt-row">
+                        <span
+                          className="omni-bgt-row-head"
+                          onDoubleClick={() =>
+                            setValues({ ...active, [s.key]: DEFAULT_TUNER_VALUES[s.key] }, !inSimulator)
+                          }
+                          title="双击单项恢复默认值"
+                        >
+                          <span>{s.label}</span>
+                          <span className="omni-bgt-val">
+                            {active[s.key]}
+                            {s.unit}
+                          </span>
+                        </span>
+                        <input
+                          type="range"
+                          min={s.min}
+                          max={s.max}
+                          step={1}
+                          aria-label={s.label}
+                          value={active[s.key]}
+                          onChange={(e) =>
+                            setValues({ ...active, [s.key]: Number(e.target.value) }, !inSimulator)
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="omni-bgt-foot">
+                    <label className="omni-bgt-check">
+                      <input
+                        type="checkbox"
+                        checked={separatePolarity}
+                        onChange={(e) => setSeparate(e.target.checked, !inSimulator)}
+                      />
+                      <span>浅/深色分套记忆</span>
+                    </label>
+                    <button
+                      type="button"
+                      className="omni-bgt-reset"
+                      disabled={!customized}
+                      onClick={() => resetCurrent(!inSimulator)}
+                    >
+                      恢复默认
+                    </button>
+                  </div>
                 </div>
               </div>,
               hostContainer
@@ -519,10 +587,20 @@ export default defineClientPlugin({
 const PANEL_STYLES = `
 .omni-bgt-panel {
   z-index: 9999;
-  width: 284px;
-  max-width: calc(100% - 16px);
+  --bgt-left: 0px;
+  --bgt-right: 0px;
+  --bgt-top: 0px;
+  --bgt-bottom: 0px;
+  --bgt-gap: 36px;
+  display: flex;
+  flex-direction: column;
+  width: 324px;
+  max-width: calc(100% - 16px - var(--bgt-left) - var(--bgt-right));
+  max-height: calc(100% - 8px - var(--bgt-gap) - var(--bgt-top) - var(--bgt-bottom));
+  right: calc(8px + var(--bgt-right));
+  bottom: calc(var(--bgt-gap) + var(--bgt-bottom));
   border-radius: 16px;
-  padding: 12px 14px;
+  padding: 8px 12px 10px;
   box-sizing: border-box;
   font: 12px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
@@ -532,13 +610,22 @@ const PANEL_STYLES = `
 }
 .omni-bgt-panel.is-host {
   position: fixed;
-  right: 18px;
-  bottom: 42px;
+  --bgt-left: env(safe-area-inset-left, 0px);
+  --bgt-right: env(safe-area-inset-right, 0px);
+  --bgt-top: env(safe-area-inset-top, 0px);
+  --bgt-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (max-height: 480px) {
+  .omni-bgt-panel.is-host { --bgt-gap: 8px; }
+}
+@media (max-width: 520px) {
+  .omni-bgt-panel.is-host {
+    left: calc(8px + var(--bgt-left));
+    margin-inline: auto;
+  }
 }
 .omni-bgt-panel.is-sim {
   position: absolute;
-  right: 14px;
-  bottom: 40px;
 }
 .omni-bgt-panel.is-light {
   background: rgba(255, 255, 255, 0.86);
@@ -572,9 +659,20 @@ const PANEL_STYLES = `
   justify-content: space-between;
   gap: 8px;
   cursor: grab;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
+  flex-shrink: 0;
+  touch-action: none;
+  white-space: nowrap;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
   border-bottom: 1px solid var(--bgt-chip-border);
+}
+.omni-bgt-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.omni-bgt-panel[data-compact="true"] :is(.omni-bgt-presets, .omni-bgt-foot, .omni-bgt-row:not(:first-child)) {
+  display: none;
 }
 .omni-bgt-head:active { cursor: grabbing; }
 .omni-bgt-title {
@@ -610,7 +708,10 @@ const PANEL_STYLES = `
   border-radius: 999px;
   padding: 2px 8px;
   font: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
+  min-height: 32px;
+  touch-action: none;
+  -webkit-touch-callout: none;
   cursor: pointer;
 }
 .omni-bgt-icon-btn.active {
@@ -622,8 +723,8 @@ const PANEL_STYLES = `
   border: 0;
   background: transparent;
   color: var(--bgt-muted);
-  width: 22px;
-  height: 22px;
+  width: 32px;
+  height: 32px;
   border-radius: 999px;
   font-size: 16px;
   line-height: 1;
@@ -643,7 +744,7 @@ const PANEL_STYLES = `
   background: var(--bgt-chip-bg);
   color: inherit;
   border-radius: 8px;
-  padding: 5px 0;
+  padding: 7px 0;
   font: inherit;
   font-size: 11px;
   font-weight: 500;
@@ -660,20 +761,19 @@ const PANEL_STYLES = `
 .omni-bgt-sliders {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 3px;
 }
 .omni-bgt-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.omni-bgt-row-head {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 40px;
   align-items: center;
-  font-size: 11.5px;
+  gap: 5px;
+  font-size: 12px;
 }
+.omni-bgt-row-head { display: contents; }
 .omni-bgt-val {
+  grid-column: 3;
+  text-align: right;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
   font-size: 11px;
@@ -681,7 +781,9 @@ const PANEL_STYLES = `
 }
 .omni-bgt-row input[type="range"] {
   width: 100%;
-  height: 4px;
+  grid-area: 1 / 2;
+  height: 32px;
+  touch-action: pan-y;
   margin: 0;
   accent-color: var(--bgt-accent);
   cursor: pointer;
@@ -711,7 +813,7 @@ const PANEL_STYLES = `
   background: transparent;
   color: inherit;
   border-radius: 7px;
-  padding: 3px 9px;
+  padding: 7px 9px;
   font: inherit;
   font-size: 11px;
   cursor: pointer;

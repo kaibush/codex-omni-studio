@@ -119,7 +119,8 @@ describe("codex-omni-studio standalone server, RBAC & security hardening", () =>
     expect(bundle.files["src/client.tsx"]?.content).toContain("registerStatusbarItem");
     const tuner = catalog.find(pkg => pkg.id === "official.background-tuner")!;
     const tunerBundle = unpackOmniPackage((await app.inject(tuner.downloadUrl)).rawPayload);
-    expect(tunerBundle.manifest.permissions).toEqual(["ui:theme", "ui:statusbar"]);
+    expect(tunerBundle.manifest.permissions).toEqual(["ui:theme", "ui:statusbar", "ui:workbench"]);
+    expect(tunerBundle.files["dist/client.mjs"]?.content).toContain("header/more");
     expect(tunerBundle.manifest.inject).toEqual(["omni.theme"]);
     expect(tunerBundle.manifest.overrides).toEqual([]);
     expect(tunerBundle.files["dist/client.mjs"]?.content).toContain("injectCss");

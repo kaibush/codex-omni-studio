@@ -45,7 +45,7 @@ it("registers statusbar trigger, slash command, live CSS injection and clean dis
     description: "test",
     version: "1.0.0",
     kind: "ui-region",
-    permissions: ["ui:theme", "ui:statusbar"],
+    permissions: ["ui:theme", "ui:statusbar", "ui:workbench"],
     inject: ["omni.theme"]
   });
 
@@ -74,9 +74,13 @@ it("registers statusbar trigger, slash command, live CSS injection and clean dis
   expect(styles[0]).toContain("blur(4px)");
   expect(kernel.regions.getSlotItems("statusbar:right").some((item) => item.id === "bg-tuner-trigger")).toBe(true);
 
-  const toggle1 = await kernel.executeSlashCommand<{ open: boolean }>("/bg-tune");
+  const menu = () => kernel.regions.getSlotItems<{ command: string }>("menu:header/more");
+  expect(menu().map(entry => entry.item)).toMatchObject([
+    { command: "bg-tuner.toggle", label: "背景调光台" }
+  ]);
+  const toggle1 = await kernel.executeCommand<{ open: boolean }>(menu()[0]!.item.command);
   expect(toggle1.open).toBe(true);
-  const toggle2 = await kernel.executeCommand<{ open: boolean }>("bg-tuner.toggle");
+  const toggle2 = await kernel.executeSlashCommand<{ open: boolean }>("/bg-tune");
   expect(toggle2.open).toBe(false);
 
   kernel.updatePluginSettings(manifest.id, { opacity: 100, brightness: 100, contrast: 100, saturate: 100, blur: 0 });
@@ -87,9 +91,11 @@ it("registers statusbar trigger, slash command, live CSS injection and clean dis
   expect(styles[0]).toContain("opacity: 0.50 !important;");
 
   await kernel.setPluginEnabled(manifest.id, false);
+  expect(menu()).toHaveLength(0);
   expect(styles).toHaveLength(0);
 
   await kernel.setPluginEnabled(manifest.id, true);
+  expect(menu()).toHaveLength(1);
   expect(styles).toHaveLength(1);
 
   await kernel.dispose();
