@@ -891,7 +891,7 @@ OFFICIAL_SEED_PLUGINS.push({
     id: "official.background-tuner",
     name: "背景调光台",
     enName: "Background Tuner",
-    version: "1.1.0",
+    version: "1.1.1",
     kind: "ui-region",
     author: "Omni Core Team",
     description:

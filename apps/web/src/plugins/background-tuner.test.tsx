@@ -76,7 +76,7 @@ it("registers statusbar trigger, slash command, live CSS injection and clean dis
 
   const menu = () => kernel.regions.getSlotItems<{ command: string }>("menu:header/more");
   expect(menu().map(entry => entry.item)).toMatchObject([
-    { command: "bg-tuner.toggle", label: "背景调光台" }
+    { command: "bg-tuner.toggle", label: "背景调光台", icon: "sliders-horizontal" }
   ]);
   const toggle1 = await kernel.executeCommand<{ open: boolean }>(menu()[0]!.item.command);
   expect(toggle1.open).toBe(true);

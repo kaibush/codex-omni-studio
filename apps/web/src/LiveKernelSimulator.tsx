@@ -1,5 +1,6 @@
 import { RecentSessionsPreview, RecentSettings } from "./RecentSessionsPreview";
 import { PreviewViewport } from "./PreviewViewport";
+import { MenuIcon } from "./MenuIcon";
 import { PreviewComposer, PreviewConversation, WorkbenchPreview } from "./WorkbenchPreview";
 /**
  * 1:1 `OmniKernel` Host Simulator (`LiveKernelSimulator`).
@@ -1048,7 +1049,7 @@ export function LiveKernelSimulator({
                                 void kernel?.executeCommand(item.command, {
                                   projectId: activeProjectId, sessionId: activeSessionId
                                 }).catch(error => setRuntimeError(String(error)));
-                              }}>{item.label}</button>
+                              }}><MenuIcon name={item.icon} />{item.label}</button>
                             ))}
                           </div>
                         </details>

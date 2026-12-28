@@ -276,6 +276,7 @@ export default defineClientPlugin({
       id: "bg-tuner-menu",
       menuId: "header/more",
       label: "背景调光台",
+      icon: "sliders-horizontal",
       command: "bg-tuner.toggle"
     });
 

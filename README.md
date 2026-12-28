@@ -98,6 +98,18 @@ curl -fsS -X POST "https://your-studio.example.com/api/registry/publish" \
 
 ## 核心注册中心接口
 
+插件菜单图标在运行时注册，`icon` 使用 Lucide 名称（支持 `sliders-horizontal` 或 `SlidersHorizontal`）。宿主与在线模拟器统一显示 16px 图标，未填写或名称无效时显示拼图图标。
+
+```tsx
+ctx.ui.registerMenu({
+  id: "bg-tuner-menu",
+  menuId: "header/more",
+  label: "背景调光台",
+  icon: "sliders-horizontal",
+  command: "bg-tuner.toggle"
+});
+```
+
 | 接口 | 说明 |
 | --- | --- |
 | `GET /api/health` | 服务健康状态、包总数与初始化状态 |
