@@ -1,4 +1,5 @@
 import { RecentSessionsPreview, RecentSettings } from "./RecentSessionsPreview";
+import { createPreviewConversation } from "./preview-conversation";
 import { PreviewViewport } from "./PreviewViewport";
 import { MenuIcon } from "./MenuIcon";
 import { PreviewComposer, PreviewConversation, WorkbenchPreview } from "./WorkbenchPreview";
@@ -211,7 +212,9 @@ export function LiveKernelSimulator({
   const [viewport, setViewport] = useState<"desktop" | "mobile">(() =>
     typeof window !== "undefined" && window.innerWidth <= 767 ? "mobile" : "desktop"
   );
-  const [mobileSimPane, setMobileSimPane] = useState<"chat" | "sidebar" | "workbench">("chat");
+  const initialPane = manifest.contributes.views.some(view => view.container === "workbench.right") ? "workbench" : "chat";
+  const [mobileSimPane, setMobileSimPane] = useState<"chat" | "sidebar" | "workbench">(initialPane);
+  useEffect(() => { setMobileSimPane(initialPane); }, [manifest.id, initialPane]);
   const [xray, setXray] = useState(false);
   const [activeProjectId, setActiveProjectId] = useState("proj-omni");
   const [activeSessionId, setActiveSessionId] = useState("sess-1");
@@ -262,10 +265,12 @@ export function LiveKernelSimulator({
 
   const model = useRef({ sessions, activeProjectId, activeSessionId });
   model.current = { sessions, activeProjectId, activeSessionId };
+  const [conversation] = useState(() => createPreviewConversation(() => model.current));
   const listeners = useRef(new Set<() => void>());
   useEffect(() => {
     for (const notify of listeners.current) notify();
-  }, [sessions, activeProjectId, activeSessionId]);
+    conversation.notify();
+  }, [sessions, activeProjectId, activeSessionId, conversation]);
 
   // Navigation updates service subscribers without remounting stateful plugin components.
   useEffect(() => {
@@ -327,6 +332,8 @@ export function LiveKernelSimulator({
         rewindToTurn: async () => {},
         subscribe
       });
+
+      nextKernel.provideCoreService(OmniServices.Conversation, conversation.service);
 
       nextKernel.provideCoreService(OmniServices.Router, {
         get currentPath() { return `/projects/${model.current.activeProjectId}/sessions/${model.current.activeSessionId}`; },
@@ -438,7 +445,7 @@ export function LiveKernelSimulator({
           defineOmniPlugin({
             activate(ctx) {
               ctx.ui.mountBuiltinRegion("shell.composer", () => (
-                <PreviewComposer />
+                <PreviewComposer conversation={conversation.service} />
               ));
             }
           })
@@ -513,7 +520,7 @@ export function LiveKernelSimulator({
       unsub();
       void nextKernel.dispose();
     };
-  }, [manifest, compiledClientMjs, pluginEnabled, projects, scopeClass]);
+  }, [manifest, compiledClientMjs, pluginEnabled, projects, scopeClass, conversation]);
 
   // Inject plugin styleCss cleanly scoped to the simulator host frame
   useEffect(() => {
@@ -986,7 +993,7 @@ export function LiveKernelSimulator({
               <div
                 className={`sim-body-grid ${viewport === "mobile" ? "sim-grid-mobile" : "sim-grid-desktop"} ${
                   !showSidebar ? "sim-no-sidebar" : ""
-                } ${!showWorkbench ? "sim-no-workbench" : ""}`}
+                } ${!showWorkbench ? "sim-no-workbench" : customViews.length ? "sim-custom-workbench" : ""}`}
               >
                 {/* Region 1: Primary Sidebar (permanent for left-rail / right-rail / command-split) */}
                 {showSidebar ? (

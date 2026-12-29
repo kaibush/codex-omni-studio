@@ -1,5 +1,6 @@
 import { Activity, ArrowUp, Check, ChevronDown, CircleDashed, Copy, PanelRightClose, Paperclip, SquareTerminal } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { OmniConversationService } from '@codex-omni/plugin-sdk';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 
 
 const tabs = [ ['live','实时'], ['changes','变更'], ['terminal','终端'], ['agents','子代理'], ['outline','大纲'] ] as const;
@@ -28,9 +29,15 @@ export function PreviewConversation({title}: {title: string}) {
   </>;
 }
 
-export function PreviewComposer() {
+const emptySubscription = () => () => {};
+const uncontrolled = () => undefined;
+
+export function PreviewComposer({ conversation }: { conversation?: OmniConversationService }) {
+  const draft = useSyncExternalStore(conversation?.subscribe ?? emptySubscription,
+    conversation?.getComposerDraft ?? uncontrolled);
   return <div className="sim-builtin-composer">
-    <textarea rows={1} aria-label="输入框预览" placeholder="在 codex-omni 中询问 Codex…" />
+    <textarea rows={Math.min(5, draft?.split('\n').length ?? 1)} value={draft}
+      onChange={event => conversation?.setComposerDraft(event.target.value)} aria-label="输入框预览" placeholder="在 codex-omni 中询问 Codex…" />
     <div className="sample-actions"><span>Codex　⌄</span><span>思考 高　⌄</span><Paperclip size={13}/><span>Execute　⌄</span><span className="sim-send-btn"><ArrowUp size={14}/></span></div>
   </div>;
 }
@@ -44,7 +51,7 @@ export function WorkbenchPreview({title, onClose, extensions = []}: {
   const [copied, setCopied] = useState(false);
   const extra = extensions.find(v => v.id === selected);
   const active = extra || tabs.some(([id]) => id === selected) ? selected : 'live';
-  const options = [...tabs, ...extensions.map(v => [v.id, v.label] as const)];
+  const options = [...extensions.map(v => [v.id, v.label] as const), ...tabs];
   return <div className="sim-workbench-inner">
     <div className="sample-heading"><span className="sim-dot"/>实时工作台 <small>示例数据</small><button aria-label="收起工作台" onClick={onClose}><PanelRightClose size={14}/></button></div>
     <div className="sim-wb-tabs" role="group" aria-label="实时工作台视图">

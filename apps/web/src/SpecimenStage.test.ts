@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { illustrationSrc, packageAssetFile } from "./SpecimenStage";
+import { illustrationSrc, packageAssetFile, packageCover } from "./SpecimenStage";
 
 describe("illustration rendering", () => {
+  it("prefers packaged covers and only falls back to safe screenshot assets", () => {
+    const screenshots = ["https://example.com/fake.svg", "asset://screenshots/workbench.webp"];
+    expect(packageCover({ coverAsset: "asset://illustrations/cover.svg", screenshots })).toBe("illustrations/cover.svg");
+    expect(packageCover({ coverAsset: "asset://../invalid.svg", screenshots })).toBe("screenshots/workbench.webp");
+    expect(packageCover({ screenshots: ["asset://client.js"] })).toBeUndefined();
+    expect(packageCover()).toBeUndefined();
+  });
+
   it("loads a distinct resource for each day, night and motion state", () => {
     const file = "illustrations/glacier-route.svg";
     const urls = [false, true].flatMap(dark => [false, true].map(animate =>

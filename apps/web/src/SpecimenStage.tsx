@@ -1,3 +1,4 @@
+import type { OmniPluginManifest } from "@codex-omni/plugin-sdk";
 import { studioArtwork } from "@codex-omni/plugin-sdk/studio";
 import {
   FRAG_3D_ABYSSAL_TRENCH,
@@ -520,6 +521,10 @@ export function packageAssetFile(media: unknown): string | undefined {
   const rel = match[1]!;
   if (rel.includes("..")) return undefined;
   return rel;
+}
+
+export function packageCover(marketplace?: Pick<NonNullable<OmniPluginManifest["marketplace"]>, "coverAsset" | "screenshots">) {
+  return packageAssetFile(marketplace?.coverAsset) ?? marketplace?.screenshots.map(packageAssetFile).find(Boolean);
 }
 
 // WebKit can repaint just the animated regions when only the SVG fragment

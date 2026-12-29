@@ -48,6 +48,8 @@
 }
 @container (max-width: 285px) { .sample-actions span:nth-child(2){display:none} }
 .sim-host-frame.sim-layout-left-rail .sim-body-grid.sim-grid-desktop:not(.sim-no-workbench) {grid-template-columns:clamp(145px,16%,218px) minmax(0,1fr) clamp(238px,24%,340px)}
+.sim-host-frame.sim-layout-left-rail .sim-body-grid.sim-grid-desktop.sim-custom-workbench {grid-template-columns:clamp(145px,16%,218px) minmax(0,1fr) clamp(320px,32%,400px)}
+.sim-custom-workbench .sim-workbench-inner .sim-wb-body {padding:0}
 .sim-host-frame.sim-layout-zen-focus .sim-body-grid.sim-grid-desktop:not(.sim-no-workbench) {grid-template-columns:minmax(0,1fr) 245px}
 
 /* The simulator supplies the native surface. The loaded plugin styles its named nav. */

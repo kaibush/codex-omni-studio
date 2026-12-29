@@ -4,7 +4,7 @@ import {
   type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
 import {
-  illustrationFile, STUDIO_PRESETS, OFFICIAL_3D_SHADERS_CATALOG
+  STUDIO_PRESETS, OFFICIAL_3D_SHADERS_CATALOG
 } from "@codex-omni/plugin-sdk/studio";
 import {
   AlertTriangle,
@@ -13,6 +13,7 @@ import {
   Code2,
   Cpu,
   Download,
+  FlaskConical,
   GitFork,
   History, Home, ChevronRight,
   Layers,
@@ -21,6 +22,7 @@ import {
   Moon,
   Palette,
   Pause,
+  PawPrint,
   Play,
   Plus,
   Rocket,
@@ -32,6 +34,7 @@ import {
   Sparkles,
   Sun,
   Terminal,
+  Timer,
   Trash2,
   Upload,
   User,
@@ -47,7 +50,8 @@ import {
 } from "./AuthPanel";
 import { CodeEditor } from "./CodeEditor";
 import { LiveKernelSimulator } from "./LiveKernelSimulator";
-import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, Illustration, packageAssetFile, SpecimenShaderCanvas } from "./SpecimenStage";
+import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, Illustration, illustrationSrc, packageAssetFile, packageCover, SpecimenShaderCanvas } from "./SpecimenStage";
+import { ThemeStrip } from "./ThemeStrip";
 import { ThemeStudioPanel } from "./ThemeStudioPanel";
 
 type MainNavTab = "home" | "marketplace" | "themes" | "studio" | "spec";
@@ -239,9 +243,15 @@ function PackageArtPreview({
   highRes?: boolean;
   forceLive?: boolean | undefined;
 }) {
-  const art =
-    packageAssetFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia) ??
-    illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia);
+  const cover = packageCover(pkg.manifest.marketplace);
+  const [brokenCover, setBrokenCover] = useState("");
+  const coverKey = [pkg.id, pkg.version, pkg.sha256, cover].join(":");
+  if (cover && brokenCover !== coverKey) {
+    return <img className="specimen-gl-canvas" loading="lazy" decoding="async" alt=""
+      src={illustrationSrc(cover, isDark, false, pkg)} onError={() => setBrokenCover(coverKey)} />;
+  }
+
+  const art = packageAssetFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia);
   if (art) {
     return (
       <Illustration
@@ -628,6 +638,21 @@ function PackageArtPreview({
     );
   }
 
+  // Older packages may have no artwork. Use their own view and command metadata.
+  if (pkg.id !== "official.sql-api-workbench") {
+    const { commands, views } = pkg.manifest.contributes;
+    const Icon = ({
+      "official.focus-ritual": Timer,
+      "official.prompt-alchemy": FlaskConical,
+      "official.code-pet": PawPrint
+    })[pkg.id] ?? Layers;
+    return <div className="mock-art-inner art-extension" aria-hidden="true">
+      <Icon size={32} strokeWidth={1.6} />
+      <strong>{views[0]?.title ?? pkg.name}</strong>
+      <small>{commands[0]?.slash ?? pkg.tags.slice(0, 2).join(" · ")}</small>
+    </div>;
+  }
+
   // SQL & HTTP Workbench Preview
   return (
     <div className="mock-art-inner art-workbench" aria-hidden="true">
@@ -675,7 +700,7 @@ export function App() {
   const [mobileIdePane, setMobileIdePane] = useState<MobileIdePane>("editor");
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
-  const [featuredIdx, setFeaturedIdx] = useState(0);
+  const [featuredId, setFeaturedId] = useState("");
   const [stageLive, setStageLive] = useState<boolean>(() => defaultLiveAnimation());
   const [detailLive, setDetailLive] = useState<boolean>(() => defaultLiveAnimation());
   const [toyShaderIdx, setToyShaderIdx] = useState(0);
@@ -983,12 +1008,13 @@ export function App() {
   const orderedPackages = useMemo(() => catalog(packages, category, query, order), [packages, category, query, order]);
   const newcomers = useMemo(() => catalog(packages,'all','','published'), [packages]);
   const newestListingIds = useMemo(() => new Set(newcomers.slice(0, 3).map((pkg) => pkg.id)), [newcomers]);
-  const collection = newcomers.filter(
-    (pkg) =>
-      packageAssetFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia) ??
-      illustrationFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia)
-  );
-  const featuredPkg = collection[featuredIdx] ?? collection[0];
+  const collection = newcomers.flatMap(pkg => {
+    const file = packageAssetFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia);
+    return file ? [{ id: pkg.id, name: pkg.name, file, pkg }] : [];
+  });
+  const featuredIdx = Math.max(0, collection.findIndex(item => item.id === featuredId));
+  const featured = collection[featuredIdx];
+  const featuredPkg = featured?.pkg;
   const openMarket = () => { setQuery(''); setCategory('all'); setOrder('published'); setNav('marketplace'); };
   const openWorkshop = (pkg: MarketplacePackageDto) => {
     setThemeId(pkg.manifest.contributes.themes[0]?.id ?? '');
@@ -1583,19 +1609,19 @@ export function App() {
       ) : null}
 
       {nav==='home' && <main className="page-shell discovery">
-        {featuredPkg && <section className="collection" aria-label="自然光影系列">
-          <PackageArtPreview pkg={featuredPkg} isDark={polarity==='dark'} highRes forceLive={stageLive && !previewPkg && !detailPkg}/>
+        {featured && featuredPkg && <section className="collection" aria-label="自然光影系列">
+          <Illustration file={featured.file} packageRef={featuredPkg} dark={polarity === "dark"}
+            live={stageLive && !previewPkg && !detailPkg} />
           <div className="collection-copy">
             <div className="series"><span/> 自然光影系列　/　{String(featuredIdx+1).padStart(2,'0')}</div>
-            <h1>{featuredPkg.name}</h1>
+            <h1 aria-live="polite">{featuredPkg.name}</h1>
             <p>{featuredPkg.description.split('（')[0]}</p>
             <div className="plate-cta-row"><button className="btn-obsidian" onClick={()=>void openMarketplaceLivePreview(featuredPkg)}><Play size={14}/>在线预览</button>
               <button className="btn-hairline" onClick={()=>openWorkshop(featuredPkg)}><Sliders size={14}/>定制主题</button></div>
           </div>
-          <div className="collection-strip" aria-label="切换主题">
-            {collection.map((pkg,i)=><button key={pkg.id} aria-pressed={i===featuredIdx} aria-label={pkg.name} title={pkg.name} onClick={()=>setFeaturedIdx(i)}><PackageArtPreview pkg={pkg} isDark={polarity==='dark'}/></button>)}
-            <button aria-label={stageLive?'暂停动效':'播放动效'} onClick={()=>setStageLive(!stageLive)}>{stageLive?<Pause size={15}/>:<Play size={15}/>}</button>
-          </div>
+          <ThemeStrip items={collection} selected={featuredIdx} onSelect={i => setFeaturedId(collection[i]!.id)}
+            live={stageLive} onToggle={() => setStageLive(value => !value)}
+            thumbnail={item => <Illustration file={item.file} packageRef={item.pkg} dark={polarity === "dark"} live={false} />} />
         </section>}
         <section className="catalog-section"><div className="section-rule-head"><h2>最新上架</h2><button className="btn-quiet" onClick={openMarket}>全部作品 <ChevronRight size={15}/></button></div>
           {catalogState==='error' ? <button className="btn-hairline" onClick={()=>void fetchMarketplace()}>加载失败，重新加载</button> : catalogState==='loading'?<p>正在加载作品…</p>:<div className="market-grid">{newcomers.slice(0,4).map(renderCard)}</div>}
@@ -2293,8 +2319,9 @@ export function App() {
 
             <div className="detail-preview-frame">
               <PackageArtPreview pkg={detailPkg} isDark={polarity === "dark"} highRes forceLive={detailLive} />
-              {(detailPkg.kind === "theme" || detailPkg.category === "theme-shader") &&
-              detailPkg.manifest.contributes.shaders.length > 0 ? (
+              {!packageCover(detailPkg.manifest.marketplace) && (detailPkg.kind === "theme" || detailPkg.category === "theme-shader") &&
+              (detailPkg.manifest.contributes.shaders.length > 0 ||
+                packageAssetFile(detailPkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia)?.endsWith(".svg")) ? (
                 <button
                   type="button"
                   className="motion-toggle-pill"
