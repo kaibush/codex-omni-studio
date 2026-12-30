@@ -7,12 +7,15 @@ interface ThemeStripProps<T> {
   selected: number;
   onSelect: (index: number) => void;
   live: boolean;
+  running: boolean;
+  cycle: number;
+  interval: number;
   onToggle: () => void;
   thumbnail: (item: T) => ReactNode;
 }
 
 export function ThemeStrip<T extends { id: string; name: string }>({
-  items, selected, onSelect, live, onToggle, thumbnail
+  items, selected, onSelect, live, running, cycle, interval, onToggle, thumbnail
 }: ThemeStripProps<T>) {
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; left: number } | null>(null);
@@ -20,7 +23,8 @@ export function ThemeStrip<T extends { id: string; name: string }>({
   const count = items.length;
 
   useLayoutEffect(() => {
-    const rail = track.current!;
+    const rail = track.current;
+    if (!rail) return;
     const center = (smooth: boolean) => {
       // Align whole thumbnails even when the phone only fits an even number.
       const slots = Number(getComputedStyle(rail).getPropertyValue("--slots"));
@@ -42,7 +46,8 @@ export function ThemeStrip<T extends { id: string; name: string }>({
   }, [selected, count, reduced]);
 
   useEffect(() => {
-    const rail = track.current!;
+    const rail = track.current;
+    if (!rail) return;
     // Keep native touch/trackpad momentum. Hand vertical scrolling back at either end.
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
@@ -54,15 +59,16 @@ export function ThemeStrip<T extends { id: string; name: string }>({
     };
     rail.addEventListener("wheel", wheel, { passive: false });
     return () => rail.removeEventListener("wheel", wheel);
-  }, []);
+  }, [count]);
 
   const step = (direction: number) => (selected + direction + count) % count;
+  if (!count) return null;
   return (
     <div className="collection-strip" role="group" aria-label="切换主题">
       {count > 1 && <button type="button" aria-label="上一款主题" onClick={() => onSelect(step(-1))}>
         <ChevronLeft size={17} />
       </button>}
-      <div className="collection-track" ref={track} style={{ "--count": count } as CSSProperties}
+      <div className="collection-track" ref={track} style={{ "--count": count, "--carousel-interval": `${interval}ms` } as CSSProperties}
         onKeyDown={event => {
           const target = { ArrowLeft: step(-1), ArrowRight: step(1), Home: 0, End: count - 1 }[event.key];
           if (target === undefined) return;
@@ -93,18 +99,22 @@ export function ThemeStrip<T extends { id: string; name: string }>({
           <button type="button" key={pkg.id} aria-pressed={i === selected}
             tabIndex={i === selected ? 0 : -1} title={pkg.name} aria-label={pkg.name}
             onClick={() => onSelect(i)}>
-            {thumbnail(pkg)}
+            <span className="collection-thumb-visual">{thumbnail(pkg)}</span>
+            {i === selected && count > 1 && <span className="collection-thumb-progress" aria-hidden="true">
+              <span key={`${cycle}:${count}`} data-running={running} />
+            </span>}
           </button>
         ))}
       </div>
       {count > 1 && <button type="button" aria-label="下一款主题" onClick={() => onSelect(step(1))}>
         <ChevronRight size={17} />
       </button>}
-      <button type="button" className="collection-motion" disabled={reduced}
-        aria-label={reduced ? "已启用减少动态效果" : live ? "暂停动效" : "播放动效"}
+      {count > 1 && <button type="button" className="collection-motion" disabled={reduced}
+        title={reduced ? "已启用减少动态效果" : live ? "暂停轮播" : "播放轮播"}
+        aria-label={reduced ? "已启用减少动态效果" : live ? "暂停轮播" : "播放轮播"}
         aria-pressed={live && !reduced} onClick={onToggle}>
         {live && !reduced ? <Pause size={14} /> : <Play size={14} />}
-      </button>
+      </button>}
     </div>
   );
 }

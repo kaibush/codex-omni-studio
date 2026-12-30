@@ -51,7 +51,8 @@ import {
 import { CodeEditor } from "./CodeEditor";
 import { LiveKernelSimulator } from "./LiveKernelSimulator";
 import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, Illustration, illustrationSrc, packageAssetFile, packageCover, SpecimenShaderCanvas } from "./SpecimenStage";
-import { ThemeStrip } from "./ThemeStrip";
+import { ThemeShowcase } from "./ThemeShowcase";
+import { ThemeShowcasePlaceholder } from "./ThemeShowcasePlaceholder";
 import { ThemeStudioPanel } from "./ThemeStudioPanel";
 
 type MainNavTab = "home" | "marketplace" | "themes" | "studio" | "spec";
@@ -154,6 +155,23 @@ const CATEGORY_LABELS: Record<string, string> = {
   "workbench-tool": "工作台",
   "ai-agent": "AI 扩展"
 };
+
+function moveCardLight(event: React.PointerEvent<HTMLButtonElement>) {
+  if (event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const card = event.currentTarget;
+  const rect = card.getBoundingClientRect();
+  const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+  const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+  card.style.setProperty("--card-x", `${x * 100}%`);
+  card.style.setProperty("--card-y", `${y * 100}%`);
+  card.style.setProperty("--card-rotate-x", `${(0.5 - y) * 4}deg`);
+  card.style.setProperty("--card-rotate-y", `${(x - 0.5) * 4}deg`);
+}
+
+function resetCardLight(event: React.PointerEvent<HTMLButtonElement>) {
+  event.currentTarget.style.setProperty("--card-rotate-x", "0deg");
+  event.currentTarget.style.setProperty("--card-rotate-y", "0deg");
+}
 
 const REGION_SNIPPETS: Record<string, { label: string; code: string }> = {
   "shell.sidebar": {
@@ -700,8 +718,6 @@ export function App() {
   const [mobileIdePane, setMobileIdePane] = useState<MobileIdePane>("editor");
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
-  const [featuredId, setFeaturedId] = useState("");
-  const [stageLive, setStageLive] = useState<boolean>(() => defaultLiveAnimation());
   const [detailLive, setDetailLive] = useState<boolean>(() => defaultLiveAnimation());
   const [toyShaderIdx, setToyShaderIdx] = useState(0);
   const [toyLive, setToyLive] = useState(false);
@@ -1008,13 +1024,11 @@ export function App() {
   const orderedPackages = useMemo(() => catalog(packages, category, query, order), [packages, category, query, order]);
   const newcomers = useMemo(() => catalog(packages,'all','','published'), [packages]);
   const newestListingIds = useMemo(() => new Set(newcomers.slice(0, 3).map((pkg) => pkg.id)), [newcomers]);
-  const collection = newcomers.flatMap(pkg => {
+  const collection = useMemo(() => newcomers.flatMap(pkg => {
     const file = packageAssetFile(pkg.manifest.contributes.themes[0]?.layoutConfig?.canvasBgMedia);
     return file ? [{ id: pkg.id, name: pkg.name, file, pkg }] : [];
-  });
-  const featuredIdx = Math.max(0, collection.findIndex(item => item.id === featuredId));
-  const featured = collection[featuredIdx];
-  const featuredPkg = featured?.pkg;
+  }), [newcomers]);
+  const featuredPlugins = useMemo(() => newcomers.filter(pkg => pkg.kind !== "theme").slice(0, 3), [newcomers]);
   const openMarket = () => { setQuery(''); setCategory('all'); setOrder('published'); setNav('marketplace'); };
   const openWorkshop = (pkg: MarketplacePackageDto) => {
     setThemeId(pkg.manifest.contributes.themes[0]?.id ?? '');
@@ -1466,12 +1480,18 @@ export function App() {
                         type="button"
                         className={`card-media ${isDarkPreview ? "is-dark" : ""}`}
                         onClick={() => setDetailPkg(pkg)}
+                        onPointerMove={moveCardLight}
+                        onPointerLeave={resetCardLight}
                         aria-label={`查看 ${pkg.name} 详情`}
                       >
                         <PackageArtPreview pkg={pkg} isDark={polarity === "dark"} />
                         {isNewListing && <span className="card-new-badge">新上架</span>}
+                        <span className="card-format-badge" aria-hidden="true">
+                          {pkg.kind === "theme" ? <Sparkles size={12} /> : <Layers size={12} />}
+                          {CATEGORY_LABELS[pkg.category] ?? "扩展插件"}
+                        </span>
                         <span className="card-hover-pill" aria-hidden="true">
-                          详情 <ArrowUpRight size={11} />
+                          探索作品 <ArrowUpRight size={13} />
                         </span>
                       </button>
 
@@ -1609,20 +1629,9 @@ export function App() {
       ) : null}
 
       {nav==='home' && <main className="page-shell discovery">
-        {featured && featuredPkg && <section className="collection" aria-label="自然光影系列">
-          <Illustration file={featured.file} packageRef={featuredPkg} dark={polarity === "dark"}
-            live={stageLive && !previewPkg && !detailPkg} />
-          <div className="collection-copy">
-            <div className="series"><span/> 自然光影系列　/　{String(featuredIdx+1).padStart(2,'0')}</div>
-            <h1 aria-live="polite">{featuredPkg.name}</h1>
-            <p>{featuredPkg.description.split('（')[0]}</p>
-            <div className="plate-cta-row"><button className="btn-obsidian" onClick={()=>void openMarketplaceLivePreview(featuredPkg)}><Play size={14}/>在线预览</button>
-              <button className="btn-hairline" onClick={()=>openWorkshop(featuredPkg)}><Sliders size={14}/>定制主题</button></div>
-          </div>
-          <ThemeStrip items={collection} selected={featuredIdx} onSelect={i => setFeaturedId(collection[i]!.id)}
-            live={stageLive} onToggle={() => setStageLive(value => !value)}
-            thumbnail={item => <Illustration file={item.file} packageRef={item.pkg} dark={polarity === "dark"} live={false} />} />
-        </section>}
+        {catalogState === "loading" ? <ThemeShowcasePlaceholder /> : collection.length > 0 &&
+          <ThemeShowcase items={collection} dark={polarity === "dark"} blocked={Boolean(previewPkg || detailPkg)}
+            onPreview={pkg => void openMarketplaceLivePreview(pkg)} onCustomize={openWorkshop} />}
         <section className="catalog-section"><div className="section-rule-head"><h2>最新上架</h2><button className="btn-quiet" onClick={openMarket}>全部作品 <ChevronRight size={15}/></button></div>
           {catalogState==='error' ? <button className="btn-hairline" onClick={()=>void fetchMarketplace()}>加载失败，重新加载</button> : catalogState==='loading'?<p>正在加载作品…</p>:<div className="market-grid">{newcomers.slice(0,4).map(renderCard)}</div>}
         </section>
@@ -1640,8 +1649,13 @@ export function App() {
             style={{ display: "none" }}
           />
           <section className="market-hero">
-            <div className="catalog-title"><h1>插件市场</h1>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", flex: 1, justifyContent: "flex-end" }}>
+            <div className="catalog-title">
+              <div className="catalog-title-copy">
+                <span className="catalog-eyebrow"><span /> THE EXTENSION GALLERY</span>
+                <h1>插件市场<span className="catalog-total">{catalogState === "ready" ? packages.length : "—"}</span></h1>
+                <p>换一种视觉，打开更多可能。发现可即刻体验的主题与插件。</p>
+              </div>
+              <div className="catalog-tools">
                 <div className="search-shell">
                   <Search size={15} className="search-ico" aria-hidden="true" />
                   <input
@@ -1676,6 +1690,27 @@ export function App() {
               </div>
 
             </div>
+            {catalogState === "ready" && category === "all" && !query.trim() && collection.length > 0 &&
+              <div className="market-spotlight-grid">
+                <ThemeShowcase items={collection} dark={polarity === "dark"} compact
+                  blocked={Boolean(previewPkg || detailPkg)}
+                  onPreview={pkg => void openMarketplaceLivePreview(pkg)} onCustomize={openWorkshop} />
+                {featuredPlugins.length > 0 && <section className="market-lab" aria-label="功能插件精选">
+                  <div className="market-lab-eyebrow"><Layers size={14} /> BEYOND THE SURFACE <ArrowUpRight size={16} /></div>
+                  <h2>不止于好看。<br />更有好用的可能。</h2>
+                  <p>从会话管理到工作台工具，<br />为你的工作流添一点超能力。</p>
+                  <div className="market-lab-deck">{featuredPlugins.map((pkg, index) =>
+                    <button key={pkg.id} type="button" className={`market-lab-card market-lab-card-${index}`}
+                      aria-label={`探索 ${pkg.name}`} onClick={() => setDetailPkg(pkg)}>
+                      <PackageArtPreview pkg={pkg} isDark={false} />
+                      <span>{pkg.name}<ArrowUpRight size={13} /></span>
+                    </button>
+                  )}</div>
+                  <button type="button" className="market-lab-link" onClick={() => setCategory(featuredPlugins[0]!.category)}>
+                    探索功能插件 <ArrowUpRight size={16} />
+                  </button>
+                </section>}
+              </div>}
             <div className="market-filter-tray">
               <div className="cat-scroll" role="tablist" aria-label="插件分类">
                 {MARKET_CATEGORIES.map((c) => (
@@ -1688,6 +1723,7 @@ export function App() {
                     className={`cat-pill ${category === c.id ? "active" : ""}`}
                   >
                     {c.label}
+                    <span className="cat-count">{catalogState === "ready" ? c.id === "all" ? packages.length : packages.filter(pkg => pkg.category === c.id).length : "—"}</span>
                   </button>
                 ))}
               </div>
