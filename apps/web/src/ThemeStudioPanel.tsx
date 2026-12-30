@@ -37,6 +37,10 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { defaultLiveAnimation, Illustration, SpecimenShaderCanvas } from "./SpecimenStage";
 
+import { themeTokens, type Palettes } from "./palette";
+
+const PaletteEditor = React.lazy(() => import("./PaletteEditor"));
+
 type StudioSubTab = "themes36" | "layout" | "header" | "backdrop26";
 
 type HeaderWidgetId =
@@ -77,13 +81,7 @@ export interface FullAppearanceConfig {
   version: string;
   description: string;
   // Dual-polarity color overrides
-  accent: string;
-  lightBg: string;
-  lightSurface: string;
-  lightInk: string;
-  darkBg: string;
-  darkSurface: string;
-  darkInk: string;
+  palettes: Palettes;
   radiusPx: number;
   // 1. 整体壳层拓扑
   layoutMode: "theme-auto" | "left-rail" | "right-rail" | "dock" | "topbar" | "command-split" | "zen-focus";
@@ -161,13 +159,20 @@ export function configFromBuiltinTheme(theme: OmniBuiltinThemePreset): FullAppea
     author: "Omni Theme Studio",
     version: "1.0.0",
     description: theme.description,
-    accent: theme.preview.accent,
-    lightBg: theme.themeColorLight,
-    lightSurface: "#ffffff",
-    lightInk: "#1d1d1f",
-    darkBg: theme.themeColorDark,
-    darkSurface: theme.preview.isDarkBias ? theme.preview.surface : theme.themeColorDark,
-    darkInk: theme.preview.isDarkBias ? theme.preview.text : "#f5f7fa",
+    palettes: {
+      light: {
+        "--background": theme.themeColorLight,
+        "--card": "#ffffff",
+        "--foreground": "#1d1d1f",
+        "--primary": theme.preview.accent
+      },
+      dark: {
+        "--background": theme.themeColorDark,
+        "--card": theme.preview.isDarkBias ? theme.preview.surface : theme.themeColorDark,
+        "--foreground": theme.preview.isDarkBias ? theme.preview.text : "#f5f7fa",
+        "--primary": theme.preview.accent
+      }
+    },
     radiusPx: 14,
     layoutMode: "theme-auto",
     homeStyle: "theme-auto",
@@ -272,6 +277,9 @@ export default defineClientPlugin({ activate() {} });`;
   const resolvedChatStyle =
     cfg.chatStyle === "theme-auto" ? baseTheme.chatStyle : cfg.chatStyle;
 
+  const hasWallpaper = cfg.canvasBgMedia !== "none" && cfg.canvasBgMedia !== "theme-auto";
+  const light = themeTokens(cfg.palettes.light, hasWallpaper);
+  const dark = themeTokens(cfg.palettes.dark, hasWallpaper);
   const manifest: OmniPluginManifest = OmniPluginManifestSchema.parse({
     schemaVersion: 3,
     id: cfg.id,
@@ -313,30 +321,19 @@ export default defineClientPlugin({ activate() {} });`;
           },
           headerConfig: headerPayload,
           scene: customShaderId ?? (effectiveSceneId || "none"),
-          themeColorLight: cfg.lightBg,
-          themeColorDark: cfg.darkBg,
+          themeColorLight: light["--background"],
+          themeColorDark: dark["--background"],
           preview: {
-            ...baseTheme.preview,
             isDarkBias: true,
-            canvas: cfg.darkBg,
-            surface: cfg.darkSurface,
-            accent: cfg.accent,
-            text: cfg.darkInk
+            canvas: dark["--background"],
+            surface: dark["--card"],
+            sidebar: dark["--sidebar"],
+            accent: dark["--live-accent"],
+            accentSoft: dark["--live-accent-soft"],
+            border: dark["--border"],
+            text: dark["--foreground"]
           },
-          tokens: {
-            light: {
-              "--background": cfg.lightBg,
-              "--card": cfg.lightSurface,
-              "--foreground": cfg.lightInk,
-              "--live-accent": cfg.accent
-            },
-            dark: {
-              "--background": cfg.darkBg,
-              "--card": cfg.darkSurface,
-              "--foreground": cfg.darkInk,
-              "--live-accent": cfg.accent
-            }
-          }
+          tokens: { light, dark }
         }
       ],
       shaders:
@@ -348,7 +345,7 @@ export default defineClientPlugin({ activate() {} });`;
                 enName: matchedSceneMeta?.enName ?? cfg.enName,
                 category: matchedSceneMeta?.category ?? "scifi",
                 vibe: matchedSceneMeta?.vibe ?? cfg.description,
-                swatch: matchedSceneMeta?.swatch ?? [cfg.darkBg, cfg.accent],
+                swatch: matchedSceneMeta?.swatch ?? [dark["--background"], dark["--live-accent"]],
                 is3D: Boolean(matchedSceneMeta?.is3D),
                 includeCommon: false,
                 fragmentShader: shaderGlsl
@@ -490,14 +487,11 @@ export function ThemeStudioPanel({ initialThemeId, initialPolarity, onPublishThe
 
   const effectiveLayoutMode =
     cfg.layoutMode === "theme-auto" ? baseTheme.layoutMode : cfg.layoutMode;
-  const activeBg =
-    cfg.canvasBg !== "theme-auto" && cfg.canvasBg !== "studio-default"
-      ? cfg.canvasBg
-      : previewPolarity === "dark"
-        ? cfg.darkBg
-        : cfg.lightBg;
-  const activeSurface = previewPolarity === "dark" ? cfg.darkSurface : cfg.lightSurface;
-  const activeInk = previewPolarity === "dark" ? cfg.darkInk : cfg.lightInk;
+  const colors = themeTokens(cfg.palettes[previewPolarity], cfg.canvasBgMedia !== "none");
+  const activeBg = cfg.canvasBg !== "theme-auto" && cfg.canvasBg !== "studio-default"
+    ? cfg.canvasBg : colors["--background"];
+  const activeSurface = colors["--card"];
+  const activeInk = colors["--foreground"];
   const glassSurface =
     previewPolarity === "dark" ? "rgba(26, 28, 36, 0.74)" : "rgba(255, 255, 255, 0.80)";
 
@@ -738,51 +732,11 @@ export function ThemeStudioPanel({ initialThemeId, initialPolarity, onPublishThe
                 </label>
               </div>
               {!draft && <p role="alert">请检查主题名称和包 ID。名称为 1–40 个字符，包 ID 请使用小写字母开头的分段，如 theme.my-studio。</p>}
-              <div className="ts-color-grid">
-                <label className="ts-color-cell">
-                  <span>主强调色</span>
-                  <div className="ts-color-input-row">
-                    <input
-                      type="color"
-                      value={cfg.accent}
-                      onChange={(e) => setCfg({ ...cfg, accent: e.target.value })}
-                    />
-                    <code>{cfg.accent}</code>
-                  </div>
-                </label>
-                <label className="ts-color-cell">
-                  <span>亮色画布底色</span>
-                  <div className="ts-color-input-row">
-                    <input
-                      type="color"
-                      value={cfg.lightBg}
-                      onChange={(e) => setCfg({ ...cfg, lightBg: e.target.value })}
-                    />
-                    <code>{cfg.lightBg}</code>
-                  </div>
-                </label>
-                <label className="ts-color-cell">
-                  <span>暗色画布底色</span>
-                  <div className="ts-color-input-row">
-                    <input
-                      type="color"
-                      value={cfg.darkBg}
-                      onChange={(e) => setCfg({ ...cfg, darkBg: e.target.value })}
-                    />
-                    <code>{cfg.darkBg}</code>
-                  </div>
-                </label>
-                <label className="ts-color-cell">
-                  <span>全局圆角 ({cfg.radiusPx}px)</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={24}
-                    value={cfg.radiusPx}
-                    onChange={(e) => setCfg({ ...cfg, radiusPx: Number(e.target.value) })}
-                  />
-                </label>
-              </div>
+              <React.Suspense fallback={<p>正在加载配色工具…</p>}>
+                <PaletteEditor key={cfg.baseThemeId} palettes={cfg.palettes} radiusPx={cfg.radiusPx}
+                  mode={previewPolarity} onMode={setPreviewPolarity}
+                  onChange={(palettes, radiusPx) => setCfg({ ...cfg, palettes, radiusPx })} />
+              </React.Suspense>
             </div>
           </>
         ) : null}
@@ -1465,11 +1419,22 @@ export function ThemeStudioPanel({ initialThemeId, initialPolarity, onPublishThe
           <div
             className={`ts-stage-viewport ${previewViewport === "mobile" ? "is-mobile" : ""}`}
             style={{
-              ...({ '--sim-surface':activeSurface, '--sim-ink':activeInk,'--sim-bg':activeBg, '--sim-muted':activeInk, '--sim-border':'#8883','--sim-surface-2':'#8882','--sim-accent':cfg.accent,'--sim-accent-ink':'white','--wallpaper-alpha':OPACITY_MAP[cfg.canvasBgMediaOpacity], '--wallpaper-blur':BLUR_MAP[cfg.canvasBgMediaBlur]+'px','--wallpaper-fit':cfg.canvasBgMediaFit } as React.CSSProperties),
+              "--sim-surface": activeSurface,
+              "--sim-ink": activeInk,
+              "--sim-bg": activeBg,
+              "--sim-muted": colors["--muted-foreground"],
+              "--sim-border": colors["--border"],
+              "--sim-surface-2": colors["--accent"],
+              "--sim-accent": colors["--live-accent"],
+              "--sim-accent-soft": colors["--live-accent-soft"],
+              "--sim-accent-ink": colors["--live-accent-fg"],
+              "--wallpaper-alpha": OPACITY_MAP[cfg.canvasBgMediaOpacity],
+              "--wallpaper-blur": BLUR_MAP[cfg.canvasBgMediaBlur] + "px",
+              "--wallpaper-fit": cfg.canvasBgMediaFit,
               backgroundColor: activeBg,
               color: activeInk,
               borderRadius: `${Math.min(20, cfg.radiusPx + 4)}px`
-            }}
+            } as React.CSSProperties}
           >
             {/* Wallpaper Layer (Image / GIF / Video) */}
             {cfg.canvasBgMedia !== "none" && cfg.canvasBgMedia !== "theme-auto" ? (
@@ -1535,18 +1500,17 @@ export function ThemeStudioPanel({ initialThemeId, initialPolarity, onPublishThe
                     background:
                       cfg.sidebarBg !== "theme-auto" && cfg.sidebarBg !== "studio-default"
                         ? cfg.sidebarBg
-                        : cfg.sidebarSurface === "solid"
-                          ? activeSurface
-                          : glassSurface,
+                        : colors["--sidebar"],
+                    color: colors["--sidebar-foreground"],
                     borderRadius: `${cfg.radiusPx}px`,
                     order: effectiveLayoutMode === "right-rail" ? 2 : 0
                   }}
                 >
                   <div className="ts-mock-brand">
-                    <span className="ts-mock-dot" style={{ background: cfg.accent }} />
+                    <span className="ts-mock-dot" style={{ background: colors["--live-accent"] }} />
                     <strong>CODEX OMNI</strong>
                   </div>
-                  <div className="ts-mock-nav-item active" style={{ borderColor: cfg.accent }}>
+                  <div className="ts-mock-nav-item active" style={{ borderColor: colors["--live-accent"] }}>
                     codex-omni
                   </div>
                   <div className="ts-mock-nav-item">omni-studio</div>
@@ -1575,7 +1539,7 @@ export function ThemeStudioPanel({ initialThemeId, initialPolarity, onPublishThe
                       </span>
                     ) : null}
                     {cfg.headerWidgets["live-pulse"] ? (
-                      <span className="ts-mock-pill" style={{ background: cfg.accent, color: "#fff" }}>
+                      <span className="ts-mock-pill" style={{ background: colors["--live-accent"], color: colors["--live-accent-fg"] }}>
                         LIVE
                       </span>
                     ) : null}

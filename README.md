@@ -60,6 +60,31 @@ docker compose --env-file /var/lib/codex-omni-studio/omni-studio.env up -d --no-
 | `OMNI_STUDIO_ADMIN_PASSWORD` | 空 | 首次无头初始化管理员密码 |
 | `OMNI_STUDIO_ALLOW_PRIVATE_DEV_PUSH` | `0` | 设为 `1` 允许 Dev-Link 推送到内网宿主地址 |
 
+## 在主题工坊导入配色
+
+1. 打开「主题工坊 → 主题」，先选基底主题，再到「包信息与明暗配色」设置新名称和唯一包 ID。重新选择基底会重置编辑值。
+2. 展开「导入或导出 tweakcn / shadcn 配色」，粘贴 CSS 或载入 `.css` 文件。可从 [tweakcn](https://tweakcn.com/) 导出，或在扩展仓执行 `pnpm ext:palette themes/ios27-halo`。
+3. 点击「应用配色」，切换亮色与暗色，检查画布、卡片、侧栏、正文、主色和实时强调色。颜色选择器保留原透明度。手机上点「预览与发布」查看效果。
+4. 「下载当前 CSS」保存可再编辑的明暗配色和圆角。「发布到市场」使用当前登录账号发布主题包。安装后在工作台的主题设置切换明暗，检查运行效果。
+
+```css
+:root {
+  --primary: oklch(0.5 0.11 185);
+  --card: rgb(255 255 255 / 82%);
+  --sidebar: #ecf7f6;
+  --radius: 0.875rem;
+}
+.dark {
+  --primary: #78dfcf;
+  --card: rgba(15, 35, 48, 0.82);
+  --sidebar: #0a1d2a;
+}
+```
+
+支持顶层或 `@layer` 内的 `:root` 与 `.dark`，可以单独导入其中一组。省略的颜色沿用当前值。`--live-accent` 缺省时跟随 `--primary`。支持十六进制、RGB、HSL、旧式空格 HSL 和 OKLCH，统一转为 sRGB。`:root` 的 `--radius` 以 16px 换算 1rem，上限 24px。已识别变量需要具体颜色值，遇到 `var()`、`url()` 等间接值会提示位置并保留导入前的配置。字体、阴影和 `@theme inline` 中的映射会被跳过。
+
+市场网格按作品 ID 追踪搜索、分类和排序产生的位置变化。系统开启「减少动态效果」后停用换位动画。可运行 `pnpm --filter @omni-studio/web test ThemeStudioPanel` 复查配色解析和主题产物。
+
 ## 主题与插件热发布（无需重建镜像）
 
 Studio 服务端与数据卷持久化后，日常**修改主题壁纸、升级插件或上架新主题**无需修改 Studio 源码，也无需重建 Docker 镜像，任选以下三种方式之一即可热生效：

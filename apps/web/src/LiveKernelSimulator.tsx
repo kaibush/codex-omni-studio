@@ -1,3 +1,4 @@
+import { contrastInk } from "./palette";
 import { RecentSessionsPreview, RecentSettings } from "./RecentSessionsPreview";
 import { createPreviewConversation } from "./preview-conversation";
 import { PreviewViewport } from "./PreviewViewport";
@@ -156,19 +157,6 @@ function attachStyle(container: HTMLElement, css: string, scopeClass: string, pl
   style.textContent = scopeAndSanitizeCss(css, scopeClass);
   container.appendChild(style);
   return () => style.remove();
-}
-
-function pickContrastInk(hexOrColor: string | undefined): string {
-  if (!hexOrColor) return "#ffffff";
-  const m = hexOrColor.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-  if (!m) return "#ffffff";
-  const raw = m[1]!;
-  const hex = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
-  const r = parseInt(hex.slice(0, 2), 16);
-  const g = parseInt(hex.slice(2, 4), 16);
-  const b = parseInt(hex.slice(4, 6), 16);
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.62 ? "#111215" : "#ffffff";
 }
 
 function isColorDark(hexOrColor: string | undefined): boolean | null {
@@ -563,8 +551,10 @@ export function LiveKernelSimulator({
   const OverlaysComp = overlaysDesc?.component ?? null;
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
 
-  const accentColor = effectiveTheme?.tokens?.[isDark ? "dark" : "light"]?.["--live-accent"] ?? themePreview?.accent ?? (isDark ? "#4aa3f5" : "#1f76cc");
-  const accentInk = pickContrastInk(accentColor);
+  const tokens = effectiveTheme?.tokens?.[isDark ? "dark" : "light"];
+  const accentColor = tokens?.["--live-accent"] ?? tokens?.["--primary"] ?? themePreview?.accent ?? (isDark ? "#4aa3f5" : "#1f76cc");
+  const accentInk = tokens?.["--live-accent-fg"] ?? tokens?.["--primary-foreground"] ?? contrastInk(accentColor);
+
   const sidebarOwner = sidebarDesc?.activeOwnerPluginId ?? "@omni-builtin/sidebar";
 
   const layoutMode = effectiveTheme?.layoutMode ?? "left-rail";
@@ -589,49 +579,23 @@ export function LiveKernelSimulator({
     setWorkbenchOverride(null);
   }, [manifest.id, layoutMode]);
 
-  // Match theme preview tokens faithfully when polarity matches the theme's native bias;
-  // flip cleanly to themeColorDark / themeColorLight when the user toggles polarity manually.
-  const themeNativeIsDark = Boolean(themePreview?.isDarkBias ?? isColorDark(themePreview?.canvas));
-  const useNativeTokens = Boolean(themePreview) && isDark === themeNativeIsDark;
-
-  const simStyleVars = (
-    themePreview
-      ? {
-          "--sim-accent": accentColor,
-          "--sim-accent-ink": accentInk,
-          "--sim-accent-soft": (useNativeTokens ? themePreview.accentSoft : undefined) ?? (isDark ? "rgba(255,255,255,0.12)" : "rgba(24,24,27,0.08)"),
-          ...(useNativeTokens
-            ? {
-                "--sim-bg": themePreview.canvas,
-                "--sim-surface": themePreview.surface,
-                "--sim-sidebar": themePreview.sidebar,
-                "--sim-surface-2": themePreview.accentSoft ?? themePreview.sidebar,
-                "--sim-ink": themePreview.text,
-                "--sim-muted": themePreview.text,
-                "--sim-border": themePreview.border
-              }
-            : isDark
-              ? {
-                  "--sim-bg": effectiveTheme?.tokens?.dark?.["--background"] ?? effectiveTheme?.themeColorDark ?? "#121316",
-                  "--sim-surface": effectiveTheme?.tokens?.dark?.["--card"] ?? effectiveTheme?.themeColorDark ?? "#1c2433",
-                  "--sim-sidebar": effectiveTheme?.tokens?.dark?.["--sidebar"] ?? effectiveTheme?.tokens?.dark?.["--card"] ?? "#172030",
-                  "--sim-surface-2": effectiveTheme?.tokens?.dark?.["--accent"] ?? "rgba(255,255,255,0.10)",
-                  "--sim-ink": effectiveTheme?.tokens?.dark?.["--foreground"] ?? "#f3f5f8",
-                  "--sim-muted": effectiveTheme?.tokens?.dark?.["--muted-foreground"] ?? "#c5d3e8",
-                  "--sim-border": effectiveTheme?.tokens?.dark?.["--border"] ?? "rgba(255,255,255,0.16)"
-                }
-              : {
-                  "--sim-bg": effectiveTheme?.tokens?.light?.["--background"] ?? effectiveTheme?.themeColorLight ?? "#ffffff",
-                  "--sim-surface": effectiveTheme?.tokens?.light?.["--card"] ?? "#ffffff",
-                  "--sim-sidebar": effectiveTheme?.tokens?.light?.["--sidebar"] ?? "#f4f4f5",
-                  "--sim-surface-2": effectiveTheme?.tokens?.light?.["--accent"] ?? "rgba(0,0,0,0.06)",
-                  "--sim-ink": effectiveTheme?.tokens?.light?.["--foreground"] ?? "#18181b",
-                  "--sim-muted": effectiveTheme?.tokens?.light?.["--muted-foreground"] ?? "#52525b",
-                  "--sim-border": effectiveTheme?.tokens?.light?.["--border"] ?? "rgba(0,0,0,0.12)"
-                })
-        }
-      : { "--sim-accent": accentColor, "--sim-accent-ink": accentInk }
-  ) as unknown as React.CSSProperties;
+  // The cover palette is a fallback for older themes. Per-mode tokens match the host.
+  const nativeDark = themePreview?.isDarkBias ?? isColorDark(themePreview?.canvas);
+  const cover = isDark === Boolean(nativeDark) ? themePreview : null;
+  const defaultSoft = isDark ? "rgba(255,255,255,0.12)" : "rgba(24,24,27,0.08)";
+  const simStyleVars = {
+    "--sim-accent": accentColor,
+    "--sim-accent-ink": accentInk,
+    "--sim-accent-soft": tokens?.["--live-accent-soft"] ?? cover?.accentSoft ?? defaultSoft,
+    "--sim-bg": tokens?.["--background"] ?? cover?.canvas ?? (isDark ? effectiveTheme?.themeColorDark : effectiveTheme?.themeColorLight),
+    "--sim-surface": tokens?.["--card"] ?? cover?.surface,
+    "--sim-sidebar-ink": tokens?.["--sidebar-foreground"],
+    "--sim-sidebar": tokens?.["--sidebar"] ?? cover?.sidebar ?? tokens?.["--card"],
+    "--sim-surface-2": tokens?.["--accent"] ?? cover?.accentSoft,
+    "--sim-ink": tokens?.["--foreground"] ?? cover?.text,
+    "--sim-muted": tokens?.["--muted-foreground"] ?? cover?.text,
+    "--sim-border": tokens?.["--border"] ?? cover?.border
+  } as React.CSSProperties;
 
   const xrayWrap = (regionId: string, owner: string | null, children: React.ReactNode) => (
     <div

@@ -1,3 +1,4 @@
+import autoAnimate from "@formkit/auto-animate";
 import { catalog, type Order } from './catalog';
 import {
   type OmniMarketplacePackageSummary,
@@ -50,7 +51,7 @@ import {
 } from "./AuthPanel";
 import { CodeEditor } from "./CodeEditor";
 import { LiveKernelSimulator } from "./LiveKernelSimulator";
-import { BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, Illustration, illustrationSrc, packageAssetFile, packageCover, SpecimenShaderCanvas } from "./SpecimenStage";
+import { useReducedMotion, BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, Illustration, illustrationSrc, packageAssetFile, packageCover, SpecimenShaderCanvas } from "./SpecimenStage";
 import { ThemeShowcase } from "./ThemeShowcase";
 import { ThemeShowcasePlaceholder } from "./ThemeShowcasePlaceholder";
 import { ThemeStudioPanel } from "./ThemeStudioPanel";
@@ -696,6 +697,12 @@ function PackageArtPreview({
 }
 
 export function App() {
+  const reducedMotion = useReducedMotion();
+  const animateCatalog = useCallback((grid: HTMLDivElement | null) => {
+    if (!grid || reducedMotion) return;
+    const controller = autoAnimate(grid, { duration: 180, easing: "ease-out" });
+    return () => controller.destroy?.();
+  }, [reducedMotion]);
   const [polarity, setPolarity] = useState<Polarity>(readInitialPolarity);
   const readPage = (): MainNavTab => {
     const hash = location.hash.slice(1);
@@ -1748,7 +1755,7 @@ export function App() {
                 </button>
               </div>
             ) : (
-              <div className="market-grid">
+              <div ref={animateCatalog} className="market-grid">
                 {orderedPackages.map(renderCard)}
               </div>
             )}
