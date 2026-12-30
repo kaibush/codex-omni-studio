@@ -1596,6 +1596,8 @@
 
 .detail-preview-frame {
   position: relative;
+  /* Keep the cover intact when a long description makes the modal scroll. */
+  flex-shrink: 0;
   aspect-ratio: 16 / 9;
   border-radius: 14px;
   overflow: hidden;
