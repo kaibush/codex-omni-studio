@@ -4,9 +4,7 @@ import {
   type OmniMarketplacePackageSummary,
   type OmniPluginManifest
 } from "@codex-omni/plugin-sdk";
-import {
-  STUDIO_PRESETS, OFFICIAL_3D_SHADERS_CATALOG
-} from "@codex-omni/plugin-sdk/studio";
+import { OFFICIAL_3D_SHADERS_CATALOG } from "@codex-omni/plugin-sdk/studio";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -50,11 +48,16 @@ import {
   type AuthUserDto
 } from "./AuthPanel";
 import { CodeEditor } from "./CodeEditor";
-import { LiveKernelSimulator } from "./LiveKernelSimulator";
 import { useReducedMotion, BUILTIN_SPECIMEN_SHADERS, defaultLiveAnimation, Illustration, illustrationSrc, packageAssetFile, packageCover, SpecimenShaderCanvas } from "./SpecimenStage";
 import { ThemeShowcase } from "./ThemeShowcase";
 import { ThemeShowcasePlaceholder } from "./ThemeShowcasePlaceholder";
-import { ThemeStudioPanel } from "./ThemeStudioPanel";
+
+const ThemeStudioPanel = React.lazy(() =>
+  import("./ThemeStudioPanel").then(({ ThemeStudioPanel }) => ({ default: ThemeStudioPanel }))
+);
+const LiveKernelSimulator = React.lazy(() =>
+  import("./LiveKernelSimulator").then(({ LiveKernelSimulator }) => ({ default: LiveKernelSimulator }))
+);
 
 type MainNavTab = "home" | "marketplace" | "themes" | "studio" | "spec";
 type MobileIdePane = "workspaces" | "editor" | "preview";
@@ -1830,10 +1833,12 @@ export function App() {
       {/* TAB 2: VISUAL THEME & APPEARANCE STUDIO */}
       {nav === "themes" ? (
         <main className="page-shell workshop">
-          <ThemeStudioPanel initialThemeId={themeId} initialPolarity={polarity}
-            onPublishTheme={publishPayloadToMarketplace}
-            onOpenInIde={handleOpenThemeInIde}
-          />
+          <React.Suspense fallback={<div className="empty-well" role="status">正在加载主题工坊…</div>}>
+            <ThemeStudioPanel initialThemeId={themeId} initialPolarity={polarity}
+              onPublishTheme={publishPayloadToMarketplace}
+              onOpenInIde={handleOpenThemeInIde}
+            />
+          </React.Suspense>
         </main>
       ) : null}
 
@@ -2242,16 +2247,18 @@ export function App() {
 
             <section className={`ide-pane ide-preview ${mobileIdePane === "preview" ? "mobile-show" : ""}`}>
               {activeWs ? (
-                <LiveKernelSimulator
-                  manifest={activeWs.manifest}
-                  compiledClientMjs={compiledMjs}
-                  styleCss={activeWs.styleCss}
-                  shaderGlsl={activeWs.shaderGlsl}
-                  initialDark={polarity === "dark"}
-                  onSelectRegionForXRay={(regionId) => {
-                    showToast(`已选中槽位 ${regionId}，可在左侧一键注入代码`);
-                  }}
-                />
+                <React.Suspense fallback={<div className="empty-well" role="status">正在加载交互预览…</div>}>
+                  <LiveKernelSimulator
+                    manifest={activeWs.manifest}
+                    compiledClientMjs={compiledMjs}
+                    styleCss={activeWs.styleCss}
+                    shaderGlsl={activeWs.shaderGlsl}
+                    initialDark={polarity === "dark"}
+                    onSelectRegionForXRay={(regionId) => {
+                      showToast(`已选中槽位 ${regionId}，可在左侧一键注入代码`);
+                    }}
+                  />
+                </React.Suspense>
               ) : (
                 <div className="empty-well">
                   <p>新建或恢复任意模板工程后，右侧将立即启动真机微内核沙箱预览。</p>
@@ -2558,14 +2565,16 @@ export function App() {
                 </span>
               </div>
             ) : null}
-            <LiveKernelSimulator
-              manifest={previewPkg.pkg.manifest}
-              compiledClientMjs={previewPkg.clientMjs}
-              styleCss={previewPkg.styleCss}
-              shaderGlsl={previewPkg.shaderGlsl}
-              packageRef={{ id: previewPkg.pkg.id, version: previewPkg.pkg.version, sha256: previewPkg.pkg.sha256 }}
-              initialDark={polarity === "dark"}
-            />
+            <React.Suspense fallback={<div className="empty-well" role="status">正在加载交互预览…</div>}>
+              <LiveKernelSimulator
+                manifest={previewPkg.pkg.manifest}
+                compiledClientMjs={previewPkg.clientMjs}
+                styleCss={previewPkg.styleCss}
+                shaderGlsl={previewPkg.shaderGlsl}
+                packageRef={{ id: previewPkg.pkg.id, version: previewPkg.pkg.version, sha256: previewPkg.pkg.sha256 }}
+                initialDark={polarity === "dark"}
+              />
+            </React.Suspense>
           </div>
         </div>
       ) : null}
